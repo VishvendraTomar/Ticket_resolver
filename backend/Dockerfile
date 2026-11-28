@@ -28,6 +28,8 @@ RUN UV_HTTP_TIMEOUT=20 uv sync --frozen --no-dev --no-install-project \
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+# The API enqueues through workers.tasks, and the worker service runs it.
+COPY workers ./workers
 
 RUN useradd --system --uid 10001 --no-create-home app \
  && mkdir -p /data/uploads /data/hf-cache \
