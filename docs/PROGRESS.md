@@ -2,8 +2,8 @@
 
 ## Current milestone
 **M2 — Knowledge base: almost complete (paused 2026-11-25 at the owner's
-request).** Everything in PLAN §2 M2 is built and tested; one CI job is red
-(see "M2 — what's left"). M1 is complete (below).
+request).** Everything in PLAN §2 M2 is built and tested; CI is fully green
+since 8a7c1e5. Only the live Vertex runs are left (see "M2 — what's left"). M1 is complete (below).
 
 ## M2 delivered so far (PLAN §2, M2)
 Decisions taken from the owner on 2026-11-25: Vertex AI `gemini-embedding-001`
@@ -31,8 +31,7 @@ webhook moved to M7b, live provider calls only in `@pytest.mark.live`.
   OCR test that passes locally with `DOCLING_MODELS=1`). ruff, format, mypy
   strict (app + workers) clean.
 - Web: 15 Vitest tests; lint, typecheck, build clean.
-- CI: `backend` and `web` green. **`images` red** on the new full-stack
-  smoke step (below).
+- CI: `backend`, `web` and `images` (full-stack smoke) green since 8a7c1e5.
 
 ### Bugs found and fixed along the way
 - Docling's RapidOCR needs `onnxruntime`, which Docling doesn't install:
@@ -44,11 +43,11 @@ webhook moved to M7b, live provider calls only in `@pytest.mark.live`.
 - Demo re-run picked the latest version instead of v1 for multi-version docs.
 
 ## M2 — what's left
-1. **Fix the red CI `images` job:** `backend/Dockerfile` doesn't copy
-   `workers/`, so the API container fails with
-   `ModuleNotFoundError: No module named 'workers'`. Add
-   `COPY workers ./workers`, then confirm the full-stack smoke (compose app
-   profile + `demo_m2.py --api-url` through the containerised worker) passes.
+1. ~~Fix the red CI `images` job~~ — **done 2026-11-28** (8a7c1e5):
+   `backend/Dockerfile` now copies `workers/`; the full-stack smoke
+   (compose app profile + `demo_m2.py` through the containerised worker)
+   passes in CI. `tests/unit/test_dockerfile.py` fails if a top-level
+   package is missing from the image.
 2. Run the live Vertex tests once credentials exist
    (`RUN_LIVE=1 VERTEX_PROJECT=… uv run pytest tests/live -m live`), and the
    M2 demo with `EMBEDDINGS_PROVIDER=vertex LLM_PROVIDER=vertex`.
