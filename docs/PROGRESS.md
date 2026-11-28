@@ -190,8 +190,13 @@ instructions. Each is easy to change.
    built on it (~60 cases, reviewed in batches of 25).
 
 ## Next step
-Finish M2 (see "M2 — what's left": the one-line Dockerfile fix, then the
-live runs when credentials exist). Then stop; M3 starts after your decisions.
+Finish M2: the live Vertex runs once credentials exist (see "M2 — what's
+left"). Then stop; M3 starts after your decisions. The full list of what's
+missing, unverified or undecided is in `docs/gaps.md`.
+
+## Docs
+- 2026-11-28: added `docs/README.md` (index), `architecture.md`, `api.md`,
+  `development.md` and `gaps.md`, describing the system as built (M1 + M2).
 
 ## Notes
 - ADR numbering is shifted by one from PLAN M1, because 0001 went to Neon.

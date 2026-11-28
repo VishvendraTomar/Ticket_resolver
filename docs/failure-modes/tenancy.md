@@ -66,8 +66,10 @@ runs in CI (`.github/workflows/ci.yml`).
 | 28 | A migration can't be rolled back (e.g. a dependency left behind) | CI runs upgrade → downgrade base → upgrade | Build fails | CI step "Migrations (upgrade, full downgrade, upgrade)" |
 
 ## Not covered yet (later milestones)
-- Background jobs (Celery) setting context: M2, same helper, tested then.
-- Jurisdiction-restricted policy editors: M2, application layer.
+- ~~Background jobs (Celery) setting context~~: done in M2. The pipeline uses
+  the same `set_context` helper (`test_pipeline.py::test_task_runs_in_its_workspace_only`).
+- ~~Jurisdiction-restricted policy editors~~: done in M2, application layer
+  ([ingestion](ingestion.md) #14, `test_versions.py::test_restricted_policy_editor`).
 - Deleting a user in Clerk doesn't remove or disable our `users` row or their
   memberships (they just can't sign in). Needs the Clerk user-deletion
   webhook (verified with the endpoint's own webhook signing secret, a new
