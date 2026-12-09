@@ -1,6 +1,6 @@
 # API image. Build context: backend/. Runs as app_user via APP_DATABASE_URL;
 # the same image runs migrations (owner URL) in the compose `migrate` service.
-FROM python:3.12-slim-bookworm
+FROM python:3.13-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /usr/local/bin/uv
 
