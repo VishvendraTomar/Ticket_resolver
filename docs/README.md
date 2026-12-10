@@ -3,9 +3,19 @@
 Start here. This folder describes what has been built (M1 Foundation, M2
 Knowledge base), how it works, how to run it, and what is still missing.
 
-**Current stage (2026-11-28):** M1 is complete. M2 is built and CI is green;
-it is waiting only on a live run against Vertex AI. M3 (retrieval) has not
-started.
+**Current stage (2026-12-11):** M1 is complete. M2 is built and CI is green;
+its live run against Vertex AI is carried forward until credentials exist.
+**M3 (retrieval) has the go-ahead** and is next, built in the Codespace
+against fakes until Vertex and Cohere keys are added.
+
+**Owner decisions taken before M3 (2026-12-10):**
+- EU multi-region processing on Vertex AI is accepted (ADR-0006).
+- Cohere Rerank is the reranker, behind an interface with a fake.
+- The M3 golden set is built on the Northwind seed corpus; the owner's review
+  of the corpus and cases comes later.
+
+**Still open:** Vertex project + credentials, Cohere API key, the strong LLM
+for final answers (M4). Full list in [gaps.md](gaps.md) §3.
 
 ## Read in this order
 

@@ -12,11 +12,10 @@ aims to answer in **1–3 short bullets, each citing the exact clause and policy
 version it came from**. When the evidence isn't good enough, it asks one
 clarifying question or hands off to a human. It never guesses.
 
-> **Status: Milestone 1 (Foundation) is complete.** Auth, workspaces, roles,
-> Postgres Row-Level Security with cross-tenant tests, a web shell, Docker
-> Compose and CI are built and verified. The knowledge base, retrieval and
-> resolution pipeline (M2–M4) are designed but **not built yet**. Diagrams
-> below mark what exists today and what is planned.
+> **Status (2026-12-11): M1 (Foundation) is complete, and M2 (Knowledge base)
+> is built with CI green**; only its live Vertex AI run is pending credentials.
+> **M3 (Retrieval) is next.** Resolution (M4) onwards is designed but not
+> built yet. Diagrams below mark what exists today and what is planned.
 
 ---
 
@@ -80,8 +79,8 @@ After that, any company whose support answers change by country.
 | Milestone | Scope | Status |
 |-----------|-------|--------|
 | **M1 Foundation** | Auth, workspaces, roles, RLS + cross-tenant tests, web shell, Docker Compose, CI | ✅ Done |
-| M2 Knowledge base | Upload, parsing, sections, chunking, tagging, versions, publish, coverage map | Planned |
-| M3 Retrieval | Requester context, jurisdiction chain, filtered hybrid search, rerank, precedence | Planned |
+| **M2 Knowledge base** | Upload, parsing, sections, chunking, tagging, versions, publish, coverage map | ✅ Built (live Vertex run pending) |
+| M3 Retrieval | Requester context, jurisdiction chain, filtered hybrid search, rerank (Cohere), precedence | ⏭ Next |
 | M4 Resolution | LangGraph flow, structured answers, verifier, guardrails, handoff, test console | Planned |
 | M5 Evaluation | Golden set with traps, DeepEval/RAGAS, CI quality gate | Planned |
 | M6 Review and analytics | Review inbox, feedback, analytics, API keys, cost tracking | Planned |
