@@ -332,12 +332,13 @@ The golden set grows in stages: ~60 in M3, ~200 in M5. You review in batches of 
 | # | Decision | Status |
 |---|----------|--------|
 | 1 | Auth provider | **Decided:** Clerk for identity only; workspaces, memberships and roles in our DB (§4.1) |
-| 2 | Embeddings provider | Open — decide at the start of M2; fake until then |
-| 3 | LLM providers (small + strong) | Open — decide when first needed (M2 tag suggestions / M3); fake until then |
-| 4 | Reranker | Open — decide at the start of M3; fake until then |
+| 2 | Embeddings provider | **Decided:** Vertex `gemini-embedding-001` @768 (ADR-0006); **EU multi-region processing accepted** (2026-12-10) |
+| 3 | LLM providers (small + strong) | Small **decided** in M2: Gemini Flash on Vertex via LiteLLM (ADR-0006). Strong: open, needed in M4 |
+| 4 | Reranker | **Decided (2026-12-10):** Cohere Rerank (multilingual) behind the reranker interface, plus a fake |
 | 5 | Inbound email provider | Open — decide at the start of M7a |
 | 6 | GCP project + budget | **Decided:** no deployment until asked |
 | 7 | §4 proposals | **Decided:** 4.1–4.10, 4.12–4.15 accepted; 4.11 accepted with RAGAS kept |
 | 8 | Autonomy modes | **Decided:** draft-only = we never send, agent sends from their helpdesk; approve-before-send = we send after the agent approves |
+| 9 | M3 golden set source | **Decided (2026-12-10):** built on the Northwind corpus; the owner reviews the corpus and the cases later, in batches of 25 |
 
 Go-ahead for M1 given 2026-11-25.

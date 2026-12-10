@@ -69,6 +69,8 @@ Guardrails in settings, outside `ENVIRONMENT=local/test`:
   or workload identity), plus `VERTEX_PROJECT`. No keys in code.
 
 ## Consequences
+- **2026-12-10: the owner accepted EU multi-region processing** for
+  embeddings and the small LLM, so no change of model is needed.
 - Fully offline test suite. Live tests need `VERTEX_PROJECT` and ADC.
 - If strict in-country (Germany-only) processing becomes a requirement,
   `gemini-embedding-001` can't meet it today. `text-multilingual-embedding-002`

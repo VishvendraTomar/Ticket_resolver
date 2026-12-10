@@ -41,9 +41,9 @@ owner's go-ahead.
 
 | # | Decision | Needed by | Status |
 |---|----------|-----------|--------|
-| 3.1 | Vertex AI project + credentials, and whether **EU multi-region** processing is acceptable (`gemini-embedding-001` has no single-country processing; ADR-0006) | M2 sign-off | Open |
-| 3.2 | **Reranker** provider (plan: Cohere Rerank, multilingual) | Start of M3 | Open |
-| 3.3 | **Review the Northwind corpus** (`seed/northwind/`). The M3 golden set (~60 cases, reviewed in batches of 25) is built on it | Start of M3 | Open |
+| 3.1 | Vertex AI project + credentials, and whether **EU multi-region** processing is acceptable (`gemini-embedding-001` has no single-country processing; ADR-0006) | M2 sign-off | EU multi-region **accepted** 2026-12-10; credentials still open |
+| 3.2 | **Reranker** provider (plan: Cohere Rerank, multilingual) | Start of M3 | **Decided** 2026-12-10: Cohere; API key still needed for live runs |
+| 3.3 | **Review the Northwind corpus** (`seed/northwind/`). The M3 golden set (~60 cases, reviewed in batches of 25) is built on it | Start of M3 | Golden set on Northwind **approved** 2026-12-10; owner's review deferred (cases stay unreviewed until then) |
 | 3.4 | **Strong LLM** for final answers | M4 | Open |
 | 3.5 | Inbound **email provider** (EU residency) | M7a | Open |
 | 3.6 | **GCP project and monthly budget** for deployment | When deployment is requested | Open |

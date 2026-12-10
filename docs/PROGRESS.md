@@ -182,12 +182,14 @@ instructions. Each is easy to change.
 - **Cloud SQL:** the owner role there isn't a superuser. Re-check the
   SECURITY DEFINER lookup and the catalog test at deployment (ADR-0002).
 
-## Before M3 — your decisions
-1. **Vertex AI project + credentials** for the live tests and real embeddings
-   (and whether EU-multi-region processing is acceptable, see M2 decisions).
-2. **Reranker** (PLAN §5 #4): Cohere is the plan; it's needed at the start of M3.
-3. **Review the Northwind corpus** (`seed/northwind/`): the golden set in M3 is
-   built on it (~60 cases, reviewed in batches of 25).
+## Before M3 — owner decisions (2026-12-10)
+1. **EU multi-region processing: accepted** for `gemini-embedding-001` and
+   Gemini Flash. Vertex project + credentials are still to come.
+2. **Reranker: Cohere Rerank confirmed.** An API key is needed for live runs.
+3. **Golden set: built on Northwind, approved.** The owner reviews the corpus
+   and the cases later, so the cases stay marked unreviewed until then.
+4. **Go-ahead for M3 given**, with M2's live Vertex run carried forward
+   (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
 Finish M2: the live Vertex runs once credentials exist (see "M2 — what's
