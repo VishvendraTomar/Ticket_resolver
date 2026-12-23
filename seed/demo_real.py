@@ -113,7 +113,14 @@ async def ingest(demo: demo_m2.Demo, s: Source, topics: dict[str, str]) -> None:
     }
     await demo.req("PUT", f"/versions/{version_id}/tags", json=tags)
     await demo.wait(version_id, {"ready"})
-    await demo.req("POST", f"/versions/{version_id}/publish", json={"acknowledge_conflicts": True})
+    sections = await demo.req("GET", f"/versions/{version_id}/sections")
+    mixed = [x for x in sections if x["other_places"]]
+    for x in mixed:
+        names = ", ".join(dict.fromkeys(p["text"] for p in x["other_places"]))
+        print(f"  ! {s.title} › {x['title']}: also names {names[:80]}")
+    # The demo ticks them off. A real editor would tag or split them (tagging.md #10).
+    checked = {"acknowledge_conflicts": True, "acknowledge_places": [x["id"] for x in mixed]}
+    await demo.req("POST", f"/versions/{version_id}/publish", json=checked)
     print(
         f"  + {s.title} [{s.jurisdiction}]: {report['sections']} sections, "
         f"{report['chunks']} chunks; {'; '.join(report['warnings'])[:150] or 'no warnings'}"

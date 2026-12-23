@@ -275,6 +275,24 @@ async def case_list_sections(client: AsyncClient, w: World) -> None:
     )
 
 
+async def case_split_section(client: AsyncClient, w: World) -> None:
+    _, v = await _b_document(client, w)
+    before: list[dict[str, str]] = await _b_get(client, w, f"/versions/{v}/sections")  # type: ignore[assignment]
+    sid = before[1]["id"]
+    parts = [{"jurisdiction_code": c, "units": [0, 1, 2, 3]} for c in ("DE", "FR")]
+    await _alice_404(
+        client,
+        "POST",
+        [
+            f"/v1/workspaces/{w.ws_b}/versions/{v}/sections/{sid}/split",
+            f"/v1/workspaces/{w.ws_a}/versions/{v}/sections/{sid}/split",
+        ],
+        json={"parts": parts},
+        headers=w.alice.headers,
+    )
+    assert await _b_get(client, w, f"/versions/{v}/sections") == before
+
+
 async def case_confirm_tags(client: AsyncClient, w: World) -> None:
     _, v = await _b_document(client, w)
     body = {"jurisdiction_code": "DE", "effective_from": "2026-01-01"}
@@ -399,6 +417,10 @@ CASES: dict[tuple[str, str], Case] = {
     ("POST", "/v1/workspaces/{workspace_id}/documents/{document_id}/versions"): case_add_version,
     ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}"): case_get_version,
     ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}/sections"): case_list_sections,
+    (
+        "POST",
+        "/v1/workspaces/{workspace_id}/versions/{version_id}/sections/{section_id}/split",
+    ): case_split_section,
     ("PUT", "/v1/workspaces/{workspace_id}/versions/{version_id}/tags"): case_confirm_tags,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/publish"): case_publish_version,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retire"): case_retire_version,

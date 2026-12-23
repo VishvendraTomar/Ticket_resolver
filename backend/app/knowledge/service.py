@@ -35,6 +35,7 @@ from app.knowledge.models import (
     VersionStatus,
 )
 from app.knowledge.schemas import PublishIn, TagConfirm
+from app.knowledge.splitting import place_labels
 from app.knowledge.uploads import detect_mime, sha256, storage_key
 from app.providers.storage.base import Storage
 from app.tenancy.roles import Role
@@ -612,6 +613,26 @@ async def contradiction_candidates(
     return candidates
 
 
+async def _unchecked_places(
+    session: AsyncSession, version: DocumentVersion, checked: set[uuid.UUID]
+) -> list[dict[str, Any]]:
+    sections = list(
+        await session.scalars(
+            select(Section).where(Section.version_id == version.id).order_by(Section.ordinal)
+        )
+    )
+    labels = await place_labels(session, version, sections)
+    return [
+        {
+            "section_id": str(s.id),
+            "section": " \u203a ".join(s.heading_path) or s.title or f"Section {s.ordinal + 1}",
+            "places": list(dict.fromkeys(label.text for label in labels[s.id])),
+        }
+        for s in sections
+        if s.id in labels and s.id not in checked
+    ]
+
+
 async def sync_chunks(session: AsyncSession, version: DocumentVersion) -> None:
     """Copy version-level fields onto its chunks (ingestion.md #11). Same transaction."""
     await session.execute(
@@ -720,6 +741,15 @@ async def publish(
     tree = await load_tree(session)
     require_jurisdictions(access, tree, [version.jurisdiction_code])
 
+    places = await _unchecked_places(session, version, set(body.acknowledge_places))
+    if places:
+        raise Conflict(
+            f"{len(places)} section(s) name places other than the one they are tagged for, so "
+            "people would see rules that aren't theirs. Tag or split each one, or confirm it "
+            "with acknowledge_places.",
+            {"places": places},
+        )
+
     candidates = await contradiction_candidates(session, access, version)
     if candidates and not body.acknowledge_conflicts:
         raise Conflict(
@@ -780,6 +810,7 @@ async def publish(
         version.id,
         {
             "acknowledged_conflicts": len(candidates),
+            "acknowledged_places": [str(i) for i in body.acknowledge_places],
             "closed_versions": [str(o.id) for o in previous],
             **relations,
         },

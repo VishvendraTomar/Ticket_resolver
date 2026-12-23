@@ -13,6 +13,7 @@ import {
   useReference,
   VersionStatusBadge,
 } from "@/components/knowledge";
+import { MixedPlaces } from "@/components/split-section";
 import { ErrorCard, Loading } from "@/components/status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,7 @@ import {
   type ScopeField,
   type SectionOut,
   type Topic,
+  type UncheckedPlace,
   type VersionDetail,
 } from "@/lib/api";
 import { useApi, useQuery } from "@/lib/hooks";
@@ -127,6 +129,8 @@ function SectionCard({
   override,
   onOverride,
   suggestion,
+  versionId,
+  onSplit,
 }: {
   section: SectionOut;
   ordinalLabel: string;
@@ -135,6 +139,8 @@ function SectionCard({
   override?: Override;
   onOverride?: (o: Override) => void;
   suggestion?: { jurisdiction?: string; topic_id?: string };
+  versionId?: string;
+  onSplit?: () => void;
 }) {
   const topicName = (id: string | null) => topics.find((t) => t.id === id)?.name;
   return (
@@ -181,6 +187,9 @@ function SectionCard({
           ))}
         </p>
       )}
+      {onSplit && versionId && section.other_places.length > 0 && (
+        <MixedPlaces section={section} versionId={versionId} onSplit={onSplit} />
+      )}
       {onOverride && override && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
           <span className="text-muted-foreground">This section only:</span>
@@ -217,6 +226,7 @@ function TagForm({
   topics,
   scopeFields,
   onSaved,
+  onSplit,
 }: {
   version: VersionDetail;
   sections: SectionOut[];
@@ -224,6 +234,7 @@ function TagForm({
   topics: Topic[];
   scopeFields: ScopeField[];
   onSaved: () => void;
+  onSplit: () => void;
 }) {
   const api = useApi();
   const workspace = useWorkspace();
@@ -242,18 +253,19 @@ function TagForm({
   );
   const [effectiveFrom, setEffectiveFrom] = useState(version.effective_from ?? "");
   const [effectiveTo, setEffectiveTo] = useState(version.effective_to ?? "");
-  const [overrides, setOverrides] = useState<Record<string, Override>>(() =>
-    Object.fromEntries(
-      sections.map((s) => {
-        const sg = sectionSuggestions[s.id] ?? {};
-        return [
-          s.id,
-          confirmed
+  // Only what the editor changed: a split replaces sections while this form is open.
+  const [edited, setEdited] = useState<Record<string, Override>>({});
+  const overrides: Record<string, Override> = Object.fromEntries(
+    sections.map((s) => {
+      const sg = sectionSuggestions[s.id] ?? {};
+      return [
+        s.id,
+        edited[s.id] ??
+          (confirmed
             ? { jurisdiction: s.jurisdiction_code ?? "", topicId: s.topic_id ?? "" }
-            : { jurisdiction: sg.jurisdiction ?? "", topicId: sg.topic_id ?? "" },
-        ];
-      }),
-    ),
+            : { jurisdiction: sg.jurisdiction ?? "", topicId: sg.topic_id ?? "" }),
+      ];
+    }),
   );
   const [busy, setBusy] = useState(false);
 
@@ -294,6 +306,8 @@ function TagForm({
               ? "Confirmed tags. Change them and save to re-index."
               : version.tag_suggestions.status === "ok"
                 ? "Prefilled from AI suggestions. Nothing is used until you confirm."
+                : version.tag_suggestions.status === "confirmed_before"
+                  ? "Prefilled with the tags you confirmed before splitting a section. Confirm again."
                 : `No AI suggestions (${version.tag_suggestions.status ?? "none"}). Tag by hand.`}
           </CardDescription>
         </CardHeader>
@@ -397,8 +411,10 @@ function TagForm({
             jurisdictions={jurisdictions}
             topics={topics}
             override={overrides[s.id]}
-            onOverride={(o) => setOverrides((all) => ({ ...all, [s.id]: o }))}
+            onOverride={(o) => setEdited((all) => ({ ...all, [s.id]: o }))}
             suggestion={sectionSuggestions[s.id]}
+            versionId={version.id}
+            onSplit={onSplit}
           />
         ))}
       </section>
@@ -410,18 +426,23 @@ function PublishPanel({ version, onDone }: { version: VersionDetail; onDone: () 
   const api = useApi();
   const workspace = useWorkspace();
   const [conflicts, setConflicts] = useState<ConflictCandidate[] | null>(null);
+  const [places, setPlaces] = useState<UncheckedPlace[] | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   async function publish(acknowledge: boolean) {
     setBusy(true);
     try {
-      await api.publish(workspace.id, version.id, acknowledge);
+      await api.publish(workspace.id, version.id, acknowledge, checked);
       toast.success("Published. This version can now be used to answer tickets.");
       setConflicts(null);
+      setPlaces(null);
       onDone();
     } catch (err) {
-      const candidates = err instanceof ApiError ? err.details?.candidates : undefined;
-      if (Array.isArray(candidates)) setConflicts(candidates as ConflictCandidate[]);
+      const details = err instanceof ApiError ? err.details : undefined;
+      const candidates = details?.candidates;
+      if (Array.isArray(details?.places)) setPlaces(details.places as UncheckedPlace[]);
+      else if (Array.isArray(candidates)) setConflicts(candidates as ConflictCandidate[]);
       else toast.error(errorText(err, "Couldn't publish"));
     } finally {
       setBusy(false);
@@ -439,6 +460,43 @@ function PublishPanel({ version, onDone }: { version: VersionDetail; onDone: () 
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {places && !conflicts && (
+          <Alert>
+            <AlertTitle>Sections that name other places ({places.length})</AlertTitle>
+            <AlertDescription>
+              <p className="mb-2">
+                People would see rules for places that aren&apos;t theirs. Tag or split these
+                sections below, or tick the ones that really are for everyone.
+              </p>
+              <ul className="flex flex-col gap-1">
+                {places.map((p) => (
+                  <li key={p.section_id} className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      id={`places-${p.section_id}`}
+                      checked={checked.includes(p.section_id)}
+                      onChange={(e) =>
+                        setChecked((all) =>
+                          e.target.checked
+                            ? [...all, p.section_id]
+                            : all.filter((id) => id !== p.section_id),
+                        )
+                      }
+                    />
+                    <label htmlFor={`places-${p.section_id}`}>
+                      <a className="underline" href={`#section-${p.section_id}`}>
+                        {p.section}
+                      </a>
+                      : {p.places.slice(0, 8).join(", ")}
+                      {p.places.length > 8 ? "…" : ""}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
         {conflicts && (
           <Alert>
             <AlertTitle>Possible conflicts ({conflicts.length})</AlertTitle>
@@ -469,7 +527,10 @@ function PublishPanel({ version, onDone }: { version: VersionDetail; onDone: () 
               </Button>
             </>
           ) : (
-            <Button onClick={() => publish(false)} disabled={busy}>
+            <Button
+              onClick={() => publish(false)}
+              disabled={busy || (places?.some((p) => !checked.includes(p.section_id)) ?? false)}
+            >
               {busy ? "Publishing…" : "Publish"}
             </Button>
           )}
@@ -588,6 +649,10 @@ export default function VersionPage() {
           topics={topics.data}
           scopeFields={scopeFields.data}
           onSaved={version.reload}
+          onSplit={() => {
+            sections.reload();
+            version.reload();
+          }}
         />
       ) : (
         <section className="flex flex-col gap-3">

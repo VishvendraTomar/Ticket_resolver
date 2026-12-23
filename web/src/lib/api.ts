@@ -109,7 +109,18 @@ export type SectionOut = {
   topic_id: string | null;
   chunk_count: number;
   refs: { target_text: string; to_section_id: string | null }[];
+  units: string[];
+  other_places: PlaceLabel[];
 };
+/** A place named in a section besides the one it is tagged for. */
+export type PlaceLabel = {
+  where: "heading" | "row" | "column" | "text";
+  text: string;
+  codes: string[];
+  unit: number | null;
+};
+export type SplitPart = { jurisdiction_code: string | null; units: number[] };
+export type UncheckedPlace = { section_id: string; section: string; places: string[] };
 export type SectionTag = {
   section_id: string;
   jurisdiction_code?: string | null;
@@ -263,11 +274,22 @@ export function createApi({ baseUrl, getToken, onUnauthorized, fetchImpl }: Opti
       request<SectionOut[]>("GET", `${ws(id)}/versions/${encodeURIComponent(versionId)}/sections`),
     confirmTags: (id: string, versionId: string, body: TagConfirm) =>
       request<VersionDetail>("PUT", `${ws(id)}/versions/${encodeURIComponent(versionId)}/tags`, body),
-    publish: (id: string, versionId: string, acknowledgeConflicts: boolean) =>
+    splitSection: (id: string, versionId: string, sectionId: string, parts: SplitPart[]) =>
+      request<SectionOut[]>(
+        "POST",
+        `${ws(id)}/versions/${encodeURIComponent(versionId)}/sections/${encodeURIComponent(sectionId)}/split`,
+        { parts },
+      ),
+    publish: (
+      id: string,
+      versionId: string,
+      acknowledgeConflicts: boolean,
+      acknowledgePlaces: string[] = [],
+    ) =>
       request<VersionDetail>(
         "POST",
         `${ws(id)}/versions/${encodeURIComponent(versionId)}/publish`,
-        { acknowledge_conflicts: acknowledgeConflicts },
+        { acknowledge_conflicts: acknowledgeConflicts, acknowledge_places: acknowledgePlaces },
       ),
     retire: (id: string, versionId: string) =>
       request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/retire`),

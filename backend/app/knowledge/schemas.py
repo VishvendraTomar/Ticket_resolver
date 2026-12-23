@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ingestion.places import Where
 from app.knowledge.models import JurisdictionLevel, PipelineStatus, VersionStatus
 
 KEY_PATTERN = r"^[a-z][a-z0-9_]*$"
@@ -125,6 +126,13 @@ class SectionRefOut(BaseModel):
     to_section_id: uuid.UUID | None
 
 
+class PlaceLabelOut(BaseModel):
+    where: Where
+    text: str
+    codes: list[str]
+    unit: int | None
+
+
 class SectionOut(BaseModel):
     id: uuid.UUID
     ordinal: int
@@ -140,6 +148,21 @@ class SectionOut(BaseModel):
     topic_id: uuid.UUID | None
     chunk_count: int
     refs: list[SectionRefOut]
+    # The pieces an editor can give to a place, and the places named besides the section's own
+    # tag. Publishing needs each such section fixed or confirmed (tagging.md #10).
+    units: list[str]
+    other_places: list[PlaceLabelOut]
+
+
+class SplitPart(BaseModel):
+    jurisdiction_code: str | None  # null = everyone the document applies to
+    units: list[int] = Field(min_length=1, max_length=5000)
+
+
+class SplitIn(BaseModel):
+    """One part per place. A piece may go to several parts; none may be left out."""
+
+    parts: list[SplitPart] = Field(min_length=2, max_length=300)
 
 
 class SectionTagIn(BaseModel):
@@ -163,6 +186,8 @@ class TagConfirm(BaseModel):
 
 class PublishIn(BaseModel):
     acknowledge_conflicts: bool = False
+    # Sections that name other places and were checked by the editor, one by one.
+    acknowledge_places: list[uuid.UUID] = Field(default_factory=list, max_length=5000)
     # Omitted: keep what the document's previous version declared. []: none (ADR-0009).
     supersedes: list[uuid.UUID] | None = Field(default=None, max_length=50)
     supplements: list[uuid.UUID] | None = Field(default=None, max_length=50)

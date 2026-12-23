@@ -84,8 +84,35 @@ identical as text, so similarity can't separate them.
   known gaps by the harm of the wrong answer, not by how interesting they are. A fake judge proves
   the wiring; only the real one showed that the rule was too strict.
 
+### 6. The filter was strict, and France still saw Germany's row (2026-12-24, ADR-0010)
+- **Problem:** a Global notice table with a row per country showed France the German row.
+- **Assumed:** a strict SQL filter keeps other countries out. It does, but it checks the **label on
+  the chunk**, not the words inside. The table is one chunk, labelled Global, so it passes for
+  everyone. It is like checking the label on a suitcase without opening it.
+- **Options:** AI splits it; AI finds it; split every table; filter rows when answering; warn only;
+  find it with rules and let a person split it.
+- **Chose:** rules find it, publishing stops, a person splits it.
+- **Why AI must not split:** if it puts the French row under Germany, the text carries a wrong label
+  that looks right. The filter, the search and the judge all trust that label, so nothing after it
+  can catch the mistake. AI and rules may *suggest*; whatever decides who sees a rule needs a person.
+- **Testing showed, step by step:**
+  1. Searching for any country name flags too much: "the consultant is based in the Netherlands"
+     isn't a rule for the Netherlands. We look only at names used as labels.
+  2. We wrote the rules on 1 handbook page and tried them on 7 others: 43 of 241 sections flagged,
+     1 clearly wrong, 3 missed ("Non-US team members", "US-based", "Australia based"). We read the
+     flagged and borderline sections, not all 241. Those 3 forms are now covered, so these pages no
+     longer count as unseen.
+  3. On the five web pages of real policies: 4 flags, all in GitLab's worldwide page, none on the
+     British, French or Californian pages.
+  4. All tests passed, and then using the screen showed a false alarm: "Austria, Italy" was split
+     into both countries, and each part still warned about the other. Fixed.
+- **Lessons:** a filter is only as good as the labels it reads. Too many false alarms are a failure
+  too, because people stop reading them. Use the feature yourself; tests check only what you
+  thought of.
+
 ## Known problems, worst first
-1. A table with one row per country is returned whole, so France also sees Germany's row.
+1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
+   Splits also have to be repeated for each new version.
 2. A retired policy vanishes, even for questions about a date when it applied.
 3. The publish screen can't set or end an override; only the API can.
 4. Token counts are wrong for Japanese (3,405 characters counted as 333 tokens), so the size guard
