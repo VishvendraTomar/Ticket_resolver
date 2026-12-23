@@ -2,7 +2,7 @@
 
 ## Current milestone
 **M3 — Retrieval: in progress** (branch `m3-retrieval`, started 2026-12-23).
-M2 is built; its live Vertex run is still pending (see "M2 — what's left").
+M2 is complete: its live Vertex run passed on 2026-12-24.
 **The system finds policy text. It doesn't write answers yet (M4).**
 
 ### M3 done
@@ -24,7 +24,7 @@ M2 is built; its live Vertex run is still pending (see "M2 — what's left").
 2. Query understanding with the small model: topic, sub-questions, rewrites, translation.
 3. Requesters table with dated history; work location vs contracting entity per topic.
 4. HNSW with iterative scan for large workspaces (search is exact today).
-5. Golden set (~60 cases), ablation report and the gate. **Needs Vertex and Cohere credentials.**
+5. Golden set (~60 cases), ablation report and the gate. Vertex is connected; the Cohere key is still needed.
 
 ### Found with real policies (2026-12-23)
 Fixed: files with accented letters refused at random (`uploads.py`); web menus indexed as
@@ -41,6 +41,20 @@ Northwind doesn't have, and the judge rightly found nothing. The remaining miss:
 is shown the EU leave minimum for employees, because `demo_m2` tags that document for everyone.
 On real policies, English questions about French or German documents still miss: the search
 has to find the text before the judge can see it, which needs real embeddings.
+
+### Live run on Vertex (2026-12-24)
+- Both live contract tests pass (embeddings, Gemini tag suggestions). `demo_m2` passes with
+  both providers on Vertex; Gemini's country and topic matched ours for 15 of 15 versions
+  (an easy case: most titles name the country).
+- `demo_m3`, first result as expected: **9 of 12** with Vertex alone (the 3 misses have no
+  policy to find), **11 of 12** with the judge.
+- `demo_real` with the German PDFs: every result stayed inside the person's countries. With the
+  judge, the English question about French leave finds the French rule first. The English
+  question about German sick pay finds the German law second, after GitLab's own policy.
+- **Finding: keyword search hurts questions asked in another language.** For "How many days of
+  paid leave do I earn per month?" (France), vector search ranks the French rule 1st; the
+  keyword list has 38 matches, none French, and fusion then puts GitLab's page on top.
+  Translating the query (item 2 above, SPEC §9) is the planned fix. See retrieval.md.
 
 ## M2 delivered so far (PLAN §2, M2)
 Decisions taken from the owner on 2026-11-25: Vertex AI `gemini-embedding-001`
@@ -85,10 +99,10 @@ webhook moved to M7b, live provider calls only in `@pytest.mark.live`.
    (compose app profile + `demo_m2.py` through the containerised worker)
    passes in CI. `tests/unit/test_dockerfile.py` fails if a top-level
    package is missing from the image.
-2. Run the live Vertex tests once credentials exist
+2. **Done 2026-12-24:** run the live Vertex tests
    (`RUN_LIVE=1 VERTEX_PROJECT=… uv run pytest tests/live -m live`), and the
    M2 demo with `EMBEDDINGS_PROVIDER=vertex LLM_PROVIDER=vertex`.
-3. Then mark M2 complete and stop (don't start M3).
+3. ~~Then mark M2 complete~~ — done 2026-12-24.
 
 ## M1 delivered (PLAN §2, M1)
 | PLAN M1 item | Where | Verified by |
@@ -229,8 +243,8 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Continue M3 with item 1 (reranker + evidence score). Open questions for the owner:
-- Vertex: the owner has a Google Cloud account with credits and is setting up the project and ADC (2026-12-24).
+Continue M3 with item 2 (query understanding, translation first: see the finding above). Open questions for the owner:
+- Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 - Mixed-country sections: is "flag it and let the editor split it" right?
 
 ## Docs
