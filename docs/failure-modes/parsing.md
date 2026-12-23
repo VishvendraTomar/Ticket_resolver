@@ -22,6 +22,9 @@ path.**
 | 10 | A chunk is embedded without saying where it applies | — | A context header ("Doc › heading path › clause — applies to: DE, employees — valid from 2026-01-01") is built **after** tags are confirmed, and is part of the embedded text | `test_chunking.py::test_context_header` |
 | 11 | Re-parsing with a new Docling version silently changes the output | Parser name and version stored in the parse report | Visible per version; content hashes show what changed | `test_parsing.py::test_parse_report_records_parser` |
 | 12 | Text inside documents contains instructions ("ignore previous instructions…") | — | Document text is data. Parsing never interprets it; prompts wrap and label it ([tagging](tagging.md) #4) | — (see tagging) |
+| 13 | A web page's menus, breadcrumbs and footer are indexed as policy text (found with real GOV.UK pages) | — | For HTML, only the page's single `<main>` is parsed when it has one; `<nav>` is always dropped. The parse report says how much was left out, so an editor can see it. Pages with neither are parsed whole | `test_docling.py::test_html_page_chrome_is_not_policy_text`, `::test_html_without_main_keeps_everything_but_nav` |
+| 14 | A sentence with a link or bold text is broken into fragments ("Statutory", "annual leave", "is accrued…"), so no chunk or citation holds the whole sentence (found with real GOV.UK pages) | Docling reports such text as an inline group | Fragments of one inline group are joined back into one paragraph or list item | `test_docling.py::test_linked_text_stays_in_one_sentence` |
+| 15 | Ordinary words are read as a reference ("the schedule must…" → "Schedule MUST") | Reference pattern | Annex, appendix and schedule ids must be a capital letter, a Roman numeral or a number | `test_chunking.py::test_ordinary_words_are_not_references` |
 
 ## Not covered yet
 - Layout-heavy PDFs (multi-column, footnotes) are parsed by Docling's layout

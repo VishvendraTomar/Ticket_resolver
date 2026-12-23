@@ -9,10 +9,10 @@ from app.ingestion.sectioning import SectionDraft
 _REF = re.compile(
     r"\b(?:see|under|per|in accordance with|as set out in|refer to)\s+"
     r"(?:(?:section|clause|article|paragraph)\s+|§\s*)?"
-    r"((?:annex|appendix|schedule)\s+[A-Z0-9]+|\d+(?:\.\d+)*[a-z]?)"
+    r"((?:annex|appendix|schedule)\s+(?-i:[A-Z]|[IVX]+|\d+[a-z]?)\b|\d+(?:\.\d+)*[a-z]?)"
     r"|§\s*(\d+(?:\.\d+)*[a-z]?)"
     r"|\b(?:section|clause|article|paragraph)\s+(\d+(?:\.\d+)*[a-z]?)\b"
-    r"|\b((?:annex|appendix|schedule)\s+[A-Z0-9]+)\b",
+    r"|\b((?:annex|appendix|schedule)\s+(?-i:[A-Z]|[IVX]+|\d+[a-z]?))\b",
     re.IGNORECASE,
 )
 

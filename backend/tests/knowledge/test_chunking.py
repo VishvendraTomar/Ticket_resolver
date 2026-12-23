@@ -120,3 +120,8 @@ def test_ts_config_by_language() -> None:
     assert ts_config("de-DE") == "german"
     assert ts_config("en") == "english"
     assert ts_config("hi") == "simple"
+
+
+def test_ordinary_words_are_not_references() -> None:
+    assert extract_refs("The schedule must be posted. An annex to the office is closed.") == []
+    assert extract_refs("See Annex B and Schedule 2.") == ["Annex B", "Schedule 2"]
