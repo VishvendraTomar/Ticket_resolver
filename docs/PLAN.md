@@ -334,7 +334,7 @@ The golden set grows in stages: ~60 in M3, ~200 in M5. You review in batches of 
 | 1 | Auth provider | **Decided:** Clerk for identity only; workspaces, memberships and roles in our DB (§4.1) |
 | 2 | Embeddings provider | **Decided:** Vertex `gemini-embedding-001` @768 (ADR-0006); **EU multi-region processing accepted** (2026-12-10) |
 | 3 | LLM providers (small + strong) | Small **decided** in M2: Gemini Flash on Vertex via LiteLLM (ADR-0006). Strong: open, needed in M4 |
-| 4 | Reranker | **Decided (2026-12-10):** Cohere Rerank (multilingual) behind the reranker interface, plus a fake |
+| 4 | Reranker | **Decided (2026-12-10):** Cohere Rerank (multilingual) behind the reranker interface, plus a fake. **2026-12-24:** an OpenAI model for development (ADR-0008) |
 | 5 | Inbound email provider | Open — decide at the start of M7a |
 | 6 | GCP project + budget | **Decided:** no deployment until asked |
 | 7 | §4 proposals | **Decided:** 4.1–4.10, 4.12–4.15 accepted; 4.11 accepted with RAGAS kept |

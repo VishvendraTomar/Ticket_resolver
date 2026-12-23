@@ -1,11 +1,12 @@
 """Retrieval (SPEC §9): context → hard filter → hybrid search → fusion → expansion →
-precedence. docs/failure-modes/retrieval.md, precedence.md.
+precedence → reranking. docs/failure-modes/retrieval.md, precedence.md, reranking.md.
 
-Not here yet (rest of M3): query understanding, reranking, evidence score.
+Not here yet (rest of M3): query understanding, calibrated evidence score.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections import defaultdict
 from dataclasses import replace
@@ -19,6 +20,7 @@ from app.knowledge import service as knowledge
 from app.knowledge.jurisdictions import JurisdictionTree, load_tree
 from app.knowledge.models import JurisdictionLevel
 from app.providers.embeddings.base import Embedder, InputType
+from app.providers.reranker.base import Reranker, RerankerError
 from app.retrieval import repo
 from app.retrieval.fusion import expand_query, rrf
 from app.retrieval.schemas import (
@@ -34,6 +36,9 @@ from app.tenancy.service import WorkspaceAccess
 
 # A missing value "matters" if one of this many top results depends on it.
 CLARIFY_TOP = 3
+RERANK_TOP = 50  # SPEC §9.5
+
+log = logging.getLogger(__name__)
 
 
 async def _search(
@@ -51,7 +56,11 @@ async def _search(
 
 
 async def retrieve(
-    session: AsyncSession, access: WorkspaceAccess, embedder: Embedder, body: RetrieveIn
+    session: AsyncSession,
+    access: WorkspaceAccess,
+    embedder: Embedder,
+    reranker: Reranker | None,
+    body: RetrieveIn,
 ) -> RetrieveOut:
     tree = await load_tree(session)
     fields = {f.key: f.allowed_values for f in await knowledge.list_scope_fields(session, access)}
@@ -80,7 +89,10 @@ async def retrieve(
     fused = await _search(session, f, model, queries, vectors)
     clarify = await _what_matters(session, f, tree, context, fields, model, queries, vectors)
     hits = await _load(session, f, tree, fused)
-    applicable = [h for h in hits if h.overridden_by_version_id is None][: body.limit]
+    applicable = [h for h in hits if h.overridden_by_version_id is None]
+    if reranker is not None and applicable:
+        applicable = await _judge(reranker, body.query, applicable[:RERANK_TOP], trace)
+    applicable = applicable[: body.limit]
     overridden = [h for h in hits if h.overridden_by_version_id is not None][: body.limit]
     await _attach_links(session, f, applicable)
 
@@ -107,6 +119,28 @@ def _out(
         overridden=overridden,
         trace=trace,
     )
+
+
+async def _judge(
+    reranker: Reranker, query: str, hits: list[Hit], trace: RetrieveTrace
+) -> list[Hit]:
+    """Best first, without the ones that don't help. An outage changes nothing but the trace."""
+    passages = [
+        f"{' › '.join([h.document_title, *h.heading_path])}\n{h.text}"  # what a reader sees
+        for h in hits
+    ]
+    try:
+        result = await reranker.rerank(query, passages)
+    except RerankerError as exc:
+        log.warning("reranker failed, keeping the search order: %s", exc)
+        return hits
+    trace.reranked, trace.reranker_model = True, result.model
+    trace.reranker_input_tokens = result.input_tokens
+    trace.reranker_output_tokens = result.output_tokens
+    for hit, score in zip(hits, result.scores, strict=True):
+        hit.relevance = score
+    relevant = [h for h, s in zip(hits, result.scores, strict=True) if s >= result.relevant_from]
+    return sorted(relevant, key=lambda h: -(h.relevance or 0))  # stable: ties keep search order
 
 
 async def _what_matters(

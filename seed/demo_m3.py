@@ -39,7 +39,7 @@ QUESTIONS: list[tuple[str, dict[str, Any], str, str | None]] = [
      "Northwind Notice Periods — United Kingdom"),
     ("Berlin employee, in German", {"country": "DE", **EMP}, "Wie viele Urlaubstage habe ich?",
      "Northwind Leave Policy — Germany"),
-    ("Madrid employee", {"country": "ES", **EMP}, "What is the hotel limit per night?",
+    ("Madrid employee", {"country": "ES", **EMP}, "What is the daily meal allowance when I travel?",
      "Northwind Global Expenses Policy"),
     ("Paris employee", {"country": "FR", **EMP}, "How much sick pay do I get?", None),
     ("Berlin employee", {"country": "DE", **EMP}, "What is my notice period?", None),
@@ -72,7 +72,7 @@ async def checks(demo: demo_m2.Demo, ask: Any) -> None:
     )
     versions = []
     for day in ("2026-06-30", "2026-07-01"):
-        r = await ask("hotel limit", country="ES", event_date=day, **EMP)
+        r = await ask("daily meal allowance", country="ES", event_date=day, **EMP)
         versions.append(
             {h["version_number"] for h in r["hits"] if "Expenses" in h["document_title"]}
         )
@@ -98,10 +98,13 @@ async def run() -> int:
 
         await checks(demo, ask)
         print("\nClient questions (first result vs what the client expects)")
-        right = 0
+        right = tokens_in = tokens_out = judged = 0
         for who, requester, question, expected in QUESTIONS:
             r = await ask(question, **requester)
             top = r["hits"][0] if r["hits"] else None
+            judged += r["trace"]["reranked"]
+            tokens_in += r["trace"]["reranker_input_tokens"]
+            tokens_out += r["trace"]["reranker_output_tokens"]
             got = top["document_title"] if top else None
             right += got == expected
             print(f"  [{'ok ' if got == expected else 'MISS'}] {who}: {question}")
@@ -112,6 +115,7 @@ async def run() -> int:
             else:
                 print(f"        got:      {r['status']} {r['clarify']}")
         print(f"\n  {right} of {len(QUESTIONS)} as expected")
+        print(f"  judged: {judged}; reranker tokens: {tokens_in} in, {tokens_out} out")
     from app.core.db import get_engine
 
     await get_engine().dispose()

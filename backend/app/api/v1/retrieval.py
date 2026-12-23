@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends
 
 from app.providers.embeddings import get_embedder
 from app.providers.embeddings.base import Embedder
+from app.providers.reranker import get_reranker
+from app.providers.reranker.base import Reranker
 from app.retrieval import service
 from app.retrieval.schemas import RetrieveIn, RetrieveOut
 from app.tenancy.deps import Access, SessionDep
@@ -21,5 +23,6 @@ async def retrieve(
     session: SessionDep,
     access: Access,
     embedder: Annotated[Embedder, Depends(get_embedder)],
+    reranker: Annotated[Reranker | None, Depends(get_reranker)],
 ) -> RetrieveOut:
-    return await service.retrieve(session, access, embedder, body)
+    return await service.retrieve(session, access, embedder, reranker, body)

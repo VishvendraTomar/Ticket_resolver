@@ -17,6 +17,7 @@ os.environ["STORAGE_PROVIDER"] = "memory"
 os.environ["PARSER_PROVIDER"] = "fake"
 os.environ["EMBEDDINGS_PROVIDER"] = "fake"
 os.environ["LLM_PROVIDER"] = "fake"
+os.environ["RERANKER_PROVIDER"] = "none"
 os.environ["CELERY_TASK_ALWAYS_EAGER"] = "true"
 
 import uuid

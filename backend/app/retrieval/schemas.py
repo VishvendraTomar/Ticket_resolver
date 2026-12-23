@@ -19,7 +19,8 @@ class RetrieveIn(BaseModel):
 
 
 class RetrieveStatus(StrEnum):
-    # Text that applies to this person was found. Not a claim that it answers the question.
+    # Text that applies to this person was found. Only when trace.reranked is true was it
+    # also judged to help answer the question.
     OK = "ok"
     NEEDS_CONTEXT = "needs_context"
     NO_EVIDENCE = "no_evidence"
@@ -51,6 +52,7 @@ class Hit(BaseModel):
     scope: dict[str, str]
     topic_id: uuid.UUID | None
     score: float  # fused rank score: orders results, says nothing about answer quality
+    relevance: float | None = None  # the reranker's score, when it judged this text
     linked: list[LinkedSection]
     overridden_by_version_id: uuid.UUID | None = None
 
@@ -60,6 +62,10 @@ class RetrieveTrace(BaseModel):
     embedding_model: str
     allowed_chunks: int
     chunks_without_embedding: int
+    reranked: bool = False
+    reranker_model: str | None = None
+    reranker_input_tokens: int = 0
+    reranker_output_tokens: int = 0
 
 
 class RetrieveOut(BaseModel):

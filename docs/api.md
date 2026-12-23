@@ -91,7 +91,7 @@ Accepted upload types: PDF, DOCX, HTML and Markdown. Uploads are capped at
 
 | Method | Path | Who | What |
 |--------|------|-----|------|
-| POST | `/v1/workspaces/{id}/retrieve` | any member | `{query, requester: {country?, state?, scope{}, event_date?}, limit?}`. Returns the policy text that applies to that person: `status` (`ok`, `needs_context`, `no_evidence`), `clarify` (missing fields that would change the result), `hits`, `overridden` and a `trace`. It finds text; it doesn't write an answer, and `ok` doesn't mean the question is answered. 422 for an unknown country, state or scope value |
+| POST | `/v1/workspaces/{id}/retrieve` | any member | `{query, requester: {country?, state?, scope{}, event_date?}, limit?}`. Returns the policy text that applies to that person: `status` (`ok`, `needs_context`, `no_evidence`), `clarify` (missing fields that would change the result), `hits`, `overridden` and a `trace`. It finds text; it doesn't write an answer. With a reranker configured, text that doesn't help answer the question is dropped (`trace.reranked: true`); without one, `ok` doesn't mean the question is answered. 422 for an unknown country, state or scope value |
 
 ## Outside /v1
 

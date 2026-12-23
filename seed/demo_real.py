@@ -139,6 +139,7 @@ async def run(pdf: bool) -> int:
             r = await demo.req("POST", "/retrieve", json=body)
             where = next(iter(requester.values()))
             print(f"\n  {where}: {question}   -> {r['status']} ask for: {r['clarify'] or '-'}")
+            print(f"     judged: {r['trace']['reranked']}")
             for h in r["hits"][:2]:
                 heading = " › ".join(h["heading_path"])[-60:]
                 snippet = " ".join(h["text"].split())[:130]

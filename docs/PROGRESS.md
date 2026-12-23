@@ -17,8 +17,10 @@ M2 is built; its live Vertex run is still pending (see "M2 — what's left").
 | `POST /v1/workspaces/{id}/retrieve` | `app/api/v1/retrieval.py` | cross-tenant case |
 | Demos: Northwind questions; real public policies | `seed/demo_m3.py`, `seed/demo_real.py` | `test_demo_m3.py`; the real one is run by hand |
 
+| Reranker as a judge: drops text that doesn't help, so "nothing covers this" is recognised. OpenAI, development only (ADR-0008) | `app/providers/reranker` | `test_reranking.py`; live run below |
+
 ### M3 left
-1. Reranker (interface, fake, Cohere) and an evidence score, so "nothing covers this" is recognised.
+1. Evidence score calibrated on the golden set; compare the judge with Cohere (production needs an EU-approved reranker). The judge is slow: about 10 s per question on the real policies.
 2. Query understanding with the small model: topic, sub-questions, rewrites, translation.
 3. Requesters table with dated history; work location vs contracting entity per topic.
 4. HNSW with iterative scan for large workspaces (search is exact today).
@@ -32,6 +34,13 @@ aren't headings (California) give vague sections.
 
 With the fake (word-overlap) embeddings, the first result came from the expected document, or was
 rightly empty, for 7 of 12 Northwind questions. That number says nothing about real models.
+
+**With the OpenAI judge (2026-12-24, still fake embeddings): 11 of 12**, about 1,220 input and
+155 output tokens per question. One question was corrected first: it asked for a hotel limit
+Northwind doesn't have, and the judge rightly found nothing. The remaining miss: a contractor
+is shown the EU leave minimum for employees, because `demo_m2` tags that document for everyone.
+On real policies, English questions about French or German documents still miss: the search
+has to find the text before the judge can see it, which needs real embeddings.
 
 ## M2 delivered so far (PLAN §2, M2)
 Decisions taken from the owner on 2026-11-25: Vertex AI `gemini-embedding-001`
@@ -221,7 +230,7 @@ instructions. Each is easy to change.
 
 ## Next step
 Continue M3 with item 1 (reranker + evidence score). Open questions for the owner:
-- Vertex project + ADC, and a Cohere key: needed for any quality number.
+- Vertex: the owner has a Google Cloud account with credits and is setting up the project and ADC (2026-12-24).
 - Mixed-country sections: is "flag it and let the editor split it" right?
 
 ## Docs
