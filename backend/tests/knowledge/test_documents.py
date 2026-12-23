@@ -152,3 +152,12 @@ async def test_retry_requeues_failed_version(
 async def test_policy_md_fixture_is_stable() -> None:
     assert POLICY_MD.count("##") == 3
     assert rows  # imported for other modules
+
+
+def test_accented_text_is_accepted_wherever_the_sniff_window_ends() -> None:
+    from app.knowledge.uploads import detect_mime
+
+    for pad in range(4):  # one of these puts byte 4096 inside an "é"
+        body = "<!doctype html>" + "x" * pad + "é" * 4000
+        assert detect_mime(body.encode(), "conges.html") == "text/html"
+        assert detect_mime(("# " + "x" * pad + "é" * 4000).encode(), "c.md") == "text/markdown"

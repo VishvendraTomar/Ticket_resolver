@@ -28,6 +28,7 @@ the same day.**
 | 14 | A policy editor restricted to some jurisdictions edits or publishes another's documents | Membership `jurisdiction_codes` checked on every knowledge write | 403 | `test_versions.py::test_restricted_policy_editor` |
 | 15 | Gaps in coverage go unnoticed (e.g. no sick-pay policy for Spain) | Coverage map: published sections per jurisdiction × topic, from confirmed tags | Gaps are visible to editors | `test_coverage.py::test_coverage_counts_published_only` |
 | 16 | Non-managers change the knowledge base | Role check: owner, admin and policy_editor only | 403; everyone else is read-only | `test_documents.py::test_only_editors_can_write` |
+| 17 | A valid French or German file is refused, because the type check reads the first 4,096 bytes and the cut falls inside an accented letter (found with a real Service-Public page) | — | The check decodes incrementally, so a cut letter isn't an error | `test_documents.py::test_accented_text_is_accepted_wherever_the_sniff_window_ends` |
 
 ## Not covered yet
 - Precedence (`supersedes` / `supplements`, "replaces parent" at publish,
