@@ -19,6 +19,7 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 
 | Reranker as a judge: drops text that doesn't help, so "nothing covers this" is recognised. OpenAI, development only (ADR-0008) | `app/providers/reranker` | `test_reranking.py`; live run below |
 | Question translated into the languages of the applicable policies; keywords only searched in their own language | `app/retrieval/translate.py`, `fusion.py::search_texts` | `test_translation.py`; live run below |
+| Overrides cover topics, not documents; carried to new versions; judge flags a replaced rule that answers better (ADR-0009) | `repo.py::overrides`, `knowledge/service.py::_save_relations`, `retrieval/service.py` | `test_overrides.py`; real judge: 4 of 4 traps flagged in 2 runs, no false alarm on 12 Northwind questions |
 
 ### M3 left
 1. Evidence score calibrated on the golden set; compare the judge with Cohere (production needs an EU-approved reranker). The judge is slow: about 10 s per question on the real policies.
@@ -249,7 +250,7 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Continue M3 with item 2 (rest of query understanding). Open questions for the owner:
+Fix the known problems in docs/LEARNINGS.md in order (mixed-country tables, then retired policies), then the golden set, then the rest of query understanding. Open questions for the owner:
 - Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 - Mixed-country sections: is "flag it and let the editor split it" right?
 

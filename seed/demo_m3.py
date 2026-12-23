@@ -98,7 +98,7 @@ async def run() -> int:
 
         await checks(demo, ask)
         print("\nClient questions (first result vs what the client expects)")
-        right = tokens_in = tokens_out = judged = 0
+        right = tokens_in = tokens_out = judged = flagged = 0
         for who, requester, question, expected in QUESTIONS:
             r = await ask(question, **requester)
             top = r["hits"][0] if r["hits"] else None
@@ -107,6 +107,7 @@ async def run() -> int:
             tokens_out += r["trace"]["reranker_output_tokens"]
             got = top["document_title"] if top else None
             right += got == expected
+            flagged += r["check_override"]
             print(f"  [{'ok ' if got == expected else 'MISS'}] {who}: {question}")
             print(f"        expected: {expected or 'nothing: no policy covers this'}")
             if top:
@@ -115,6 +116,7 @@ async def run() -> int:
             else:
                 print(f"        got:      {r['status']} {r['clarify']}")
         print(f"\n  {right} of {len(QUESTIONS)} as expected")
+        print(f"  told to check an override: {flagged}")
         print(f"  judged: {judged}; reranker tokens: {tokens_in} in, {tokens_out} out")
     from app.core.db import get_engine
 

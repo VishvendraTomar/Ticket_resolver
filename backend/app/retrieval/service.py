@@ -98,17 +98,32 @@ async def retrieve(
     clarify = await _what_matters(session, f, tree, context, fields, model, queries, vectors)
     hits = await _load(session, f, tree, fused)
     applicable = [h for h in hits if h.overridden_by_version_id is None]
-    if reranker is not None and applicable:
-        applicable = await _judge(reranker, body.query, applicable[:RERANK_TOP], trace)
-    applicable = applicable[: body.limit]
     overridden = [h for h in hits if h.overridden_by_version_id is not None][: body.limit]
+    check_override = False
+    if reranker is not None and hits:
+        candidates = [*applicable[: RERANK_TOP - len(overridden)], *overridden]
+        relevant = await _judge(reranker, body.query, candidates, trace)
+        applicable = [h for h in relevant if h.overridden_by_version_id is None]
+        # Best first, so a replaced rule on top fits strictly better than any rule in force.
+        check_override = trace.reranked and _best(relevant) > _best(applicable)
+    applicable = applicable[: body.limit]
     await _attach_links(session, f, applicable)
 
     if applicable:
         status = RetrieveStatus.OK
+    elif clarify:
+        status = RetrieveStatus.NEEDS_CONTEXT
+    elif check_override:  # precedence.md #7
+        status = RetrieveStatus.ONLY_OVERRIDDEN
     else:
-        status = RetrieveStatus.NEEDS_CONTEXT if clarify else RetrieveStatus.NO_EVIDENCE
-    return _out(status, context, clarify, applicable, overridden, trace)
+        status = RetrieveStatus.NO_EVIDENCE
+    out = _out(status, context, clarify, applicable, overridden, trace)
+    out.check_override = check_override
+    return out
+
+
+def _best(judged: list[Hit]) -> float:
+    return max((h.relevance or 0 for h in judged), default=0)
 
 
 def _out(
@@ -211,7 +226,9 @@ async def _load(
             topic_id=chunk.topic_id,
             score=scores[chunk.id],
             linked=[],
-            overridden_by_version_id=replaced.get(chunk.document_id),
+            overridden_by_version_id=(
+                replaced.get((chunk.document_id, chunk.topic_id)) if chunk.topic_id else None
+            ),
         )
         for chunk, section, number, title in await repo.load_hits(session, f, list(scores))
     ]

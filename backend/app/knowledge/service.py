@@ -11,9 +11,10 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from app.knowledge.jurisdictions import JurisdictionTree, load_tree
@@ -624,6 +625,84 @@ async def sync_chunks(session: AsyncSession, version: DocumentVersion) -> None:
     )
 
 
+async def _topics(session: AsyncSession, version: DocumentVersion) -> set[uuid.UUID]:
+    sections = await session.scalars(select(Section).where(Section.version_id == version.id))
+    return {topic for s in sections if (topic := _effective(s, version)[1]) is not None}
+
+
+async def _previous_relations(
+    session: AsyncSession, version: DocumentVersion
+) -> dict[RelationKind, list[uuid.UUID]]:
+    """What this document's last published version declared about other documents.
+
+    A document can have parallel versions (say, employees and contractors): the one for the
+    same people and place comes first, then the most recent.
+    """
+    same_rule = and_(
+        DocumentVersion.jurisdiction_code == version.jurisdiction_code,
+        DocumentVersion.scope == version.scope,
+    )
+    last = await session.scalar(
+        select(DocumentVersion.id)
+        .where(
+            DocumentVersion.document_id == version.document_id,
+            DocumentVersion.id != version.id,
+            DocumentVersion.published_at.is_not(None),
+        )
+        .order_by(same_rule.desc(), DocumentVersion.published_at.desc())
+        .limit(1)
+    )
+    target = aliased(DocumentVersion)
+    rows = await session.execute(
+        select(VersionRelation.kind, VersionRelation.to_version_id)
+        .join(target, target.id == VersionRelation.to_version_id)
+        .where(VersionRelation.from_version_id == last, target.document_id != version.document_id)
+    )
+    found: dict[RelationKind, list[uuid.UUID]] = {kind: [] for kind in RelationKind}
+    for kind, target_id in rows:
+        found[kind].append(target_id)
+    return found
+
+
+async def _save_relations(
+    session: AsyncSession, access: WorkspaceAccess, version: DocumentVersion, body: PublishIn
+) -> dict[str, list[str]]:
+    """Declared relations, or the previous version's (precedence.md #5, #6). Returns audit data."""
+    before = await _previous_relations(session, version)
+    audit: dict[str, list[str]] = {}
+    for kind, declared in (
+        (RelationKind.SUPERSEDES, body.supersedes),
+        (RelationKind.SUPPLEMENTS, body.supplements),
+    ):
+        for target_id in declared or []:
+            if target_id == version.id:
+                raise Unprocessable("A version can't relate to itself")
+            target = await get_version(session, access, target_id)  # 404 if not in this workspace
+            if kind is RelationKind.SUPERSEDES and not (
+                await _topics(session, version) & await _topics(session, target)
+            ):
+                raise Unprocessable(
+                    "This version can't replace that one: they have no topic in common, so "
+                    "nothing would be replaced. Check the topics of both."
+                )
+        targets = before[kind] if declared is None else list(dict.fromkeys(declared))
+        for target_id in targets:
+            session.add(
+                VersionRelation(
+                    id=uuid.uuid4(),
+                    workspace_id=access.workspace_id,
+                    from_version_id=version.id,
+                    to_version_id=target_id,
+                    kind=kind,
+                )
+            )
+        if declared is None:
+            audit[f"carried_{kind}"] = [str(i) for i in targets]
+        else:
+            audit[f"dropped_{kind}"] = [str(i) for i in before[kind] if i not in targets]
+    return audit
+
+
 async def publish(
     session: AsyncSession, access: WorkspaceAccess, version_id: uuid.UUID, body: PublishIn
 ) -> tuple[DocumentVersion, list[dict[str, Any]]]:
@@ -690,23 +769,7 @@ async def publish(
         ) from exc
     await sync_chunks(session, version)
 
-    for kind, ids in (
-        (RelationKind.SUPERSEDES, body.supersedes),
-        (RelationKind.SUPPLEMENTS, body.supplements),
-    ):
-        for target in ids:
-            if target == version.id:
-                raise Unprocessable("A version can't relate to itself")
-            await get_version(session, access, target)  # 404 if not in this workspace
-            session.add(
-                VersionRelation(
-                    id=uuid.uuid4(),
-                    workspace_id=access.workspace_id,
-                    from_version_id=version.id,
-                    to_version_id=target,
-                    kind=kind,
-                )
-            )
+    relations = await _save_relations(session, access, version, body)
     await session.flush()
     await record_audit(
         session,
@@ -718,6 +781,7 @@ async def publish(
         {
             "acknowledged_conflicts": len(candidates),
             "closed_versions": [str(o.id) for o in previous],
+            **relations,
         },
     )
     return version, candidates

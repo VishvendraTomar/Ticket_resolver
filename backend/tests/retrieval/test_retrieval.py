@@ -39,6 +39,7 @@ class KB:
         """Publish a policy. Returns (document_id, version_id)."""
         relations = {k: kw.pop(k) for k in ("supersedes", "supplements") if k in kw}
         overrides = kw.pop("annex", {})
+        topics = kw.pop("section_topics", {})
         language = kw.pop("language", "en")
         md = unique_md(f"# {title}\n\n{body}")
         if document is None:
@@ -49,9 +50,13 @@ class KB:
         url = f"/v1/workspaces/{self.ws}/versions/{vid}/sections"
         found = (await self.client.get(url, headers=self.who.headers)).json()
         sections = [
-            {"section_id": s["id"], "jurisdiction_code": overrides[s["title"]]}
+            {
+                "section_id": s["id"],
+                "jurisdiction_code": overrides.get(s["title"]),
+                "topic_id": topics.get(s["title"]),
+            }
             for s in found
-            if s["title"] in overrides
+            if s["title"] in overrides or s["title"] in topics
         ]
         await confirm(
             self.client, self.who, self.ws, vid, jurisdiction=code, sections=sections, **kw

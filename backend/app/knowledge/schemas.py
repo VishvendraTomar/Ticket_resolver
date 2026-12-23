@@ -163,8 +163,9 @@ class TagConfirm(BaseModel):
 
 class PublishIn(BaseModel):
     acknowledge_conflicts: bool = False
-    supersedes: list[uuid.UUID] = Field(default_factory=list, max_length=50)
-    supplements: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    # Omitted: keep what the document's previous version declared. []: none (ADR-0009).
+    supersedes: list[uuid.UUID] | None = Field(default=None, max_length=50)
+    supplements: list[uuid.UUID] | None = Field(default=None, max_length=50)
 
 
 class CoverageCell(BaseModel):

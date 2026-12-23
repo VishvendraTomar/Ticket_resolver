@@ -24,6 +24,9 @@ class RetrieveStatus(StrEnum):
     OK = "ok"
     NEEDS_CONTEXT = "needs_context"
     NO_EVIDENCE = "no_evidence"
+    # The judge found an answer only in text another policy replaces. The override may be too
+    # broad, so a person must look: never answer from it, never say "no policy covers this".
+    ONLY_OVERRIDDEN = "only_overridden"
 
 
 class LinkedSection(BaseModel):
@@ -77,4 +80,7 @@ class RetrieveOut(BaseModel):
     clarify: list[str]  # missing fields that would change the result: "country", "state", ...
     hits: list[Hit]
     overridden: list[Hit]  # applies here, but an in-force policy replaces it
+    # The judge found that a replaced rule answers better than any rule in force: the override
+    # may be too broad (precedence.md #7). Always false without a judge.
+    check_override: bool = False
     trace: RetrieveTrace

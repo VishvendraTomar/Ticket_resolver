@@ -78,7 +78,7 @@ an audit event.
 | GET | `/v1/workspaces/{id}/versions/{version_id}` | any member | Version detail: pipeline status, parse report, tag suggestions, tags, dates |
 | GET | `/v1/workspaces/{id}/versions/{version_id}/sections` | any member | Section preview (heading path, clause no., text, tables, overrides) |
 | PUT | `/v1/workspaces/{id}/versions/{version_id}/tags` | editors | Confirm tags: `{jurisdiction_code, scope{}, topic_id?, effective_from, effective_to?, sections[]}` (per-section overrides). Triggers embedding. 409 if the version is still processing or already published |
-| POST | `/v1/workspaces/{id}/versions/{version_id}/publish` | editors | `{acknowledge_conflicts, supersedes[], supplements[]}`. Only a `ready` draft can be published. Contradiction candidates must be acknowledged, and overlaps with other published versions return 409 (the previous open-ended version is closed automatically) |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/publish` | editors | `{acknowledge_conflicts, supersedes[]?, supplements[]?}`. Leave a list out to keep the previous version's relations; send `[]` to end them. `supersedes` needs a shared topic (422). Only a `ready` draft can be published. Contradiction candidates must be acknowledged, and overlaps with other published versions return 409 (the previous open-ended version is closed automatically) |
 | POST | `/v1/workspaces/{id}/versions/{version_id}/retire` | editors | Retire a published version |
 | POST | `/v1/workspaces/{id}/versions/{version_id}/retry` | editors | Re-queue a failed version |
 | GET | `/v1/workspaces/{id}/coverage` | any member | Published sections and documents per jurisdiction × topic |
@@ -91,7 +91,7 @@ Accepted upload types: PDF, DOCX, HTML and Markdown. Uploads are capped at
 
 | Method | Path | Who | What |
 |--------|------|-----|------|
-| POST | `/v1/workspaces/{id}/retrieve` | any member | `{query, requester: {country?, state?, scope{}, event_date?}, limit?}`. Returns the policy text that applies to that person: `status` (`ok`, `needs_context`, `no_evidence`), `clarify` (missing fields that would change the result), `hits`, `overridden` and a `trace` (`queries` searched, languages it couldn't translate into: `untranslated`). It finds text; it doesn't write an answer. With a reranker configured, text that doesn't help answer the question is dropped (`trace.reranked: true`); without one, `ok` doesn't mean the question is answered. 422 for an unknown country, state or scope value |
+| POST | `/v1/workspaces/{id}/retrieve` | any member | `{query, requester: {country?, state?, scope{}, event_date?}, limit?}`. Returns the policy text that applies to that person: `status` (`ok`, `needs_context`, `no_evidence`, or `only_overridden`: only a replaced rule answers, so a person must check), `check_override`, `clarify` (missing fields that would change the result), `hits`, `overridden` and a `trace` (`queries` searched, languages it couldn't translate into: `untranslated`). It finds text; it doesn't write an answer. With a reranker configured, text that doesn't help answer the question is dropped (`trace.reranked: true`); without one, `ok` doesn't mean the question is answered. 422 for an unknown country, state or scope value |
 
 ## Outside /v1
 

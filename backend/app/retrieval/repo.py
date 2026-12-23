@@ -164,24 +164,32 @@ async def linked_sections(
     return (await session.execute(stmt)).all()
 
 
-async def overrides(session: AsyncSession, f: Filter) -> dict[uuid.UUID, uuid.UUID]:
-    """Replaced document id → the version in force for this requester that replaces it.
+async def overrides(
+    session: AsyncSession, f: Filter
+) -> dict[tuple[uuid.UUID, uuid.UUID], uuid.UUID]:
+    """(replaced document, topic) → the version in force for this requester that replaces it.
 
-    Relations point at versions, but a relation covers the whole target document, so an
-    override survives a new version of it (precedence.md #3).
+    Only topics the replacing version covers, in text that applies to this person (ADR-0009).
+    Relations point at versions, but cover the whole target document, so an override survives
+    a new version of it (precedence.md #3).
     """
     target = aliased(DocumentVersion)
-    in_force = select(Chunk.version_id).where(*allowed(f))
+    covered = (
+        select(Chunk.version_id, Chunk.topic_id)
+        .where(*allowed(f), Chunk.topic_id.is_not(None))
+        .distinct()
+        .subquery()
+    )
     stmt = (
-        select(target.document_id, VersionRelation.from_version_id)
+        select(target.document_id, covered.c.topic_id, VersionRelation.from_version_id)
         .join(target, target.id == VersionRelation.to_version_id)
         .join(DocumentVersion, DocumentVersion.id == VersionRelation.from_version_id)
+        .join(covered, covered.c.version_id == VersionRelation.from_version_id)
         .where(
             VersionRelation.workspace_id == f.workspace_id,
             VersionRelation.kind == RelationKind.SUPERSEDES,
-            VersionRelation.from_version_id.in_(in_force),
             target.document_id != DocumentVersion.document_id,
         )
         .order_by(VersionRelation.from_version_id)
     )
-    return {doc: by for doc, by in (await session.execute(stmt)).all()}
+    return {(doc, topic): by for doc, topic, by in (await session.execute(stmt)).all()}

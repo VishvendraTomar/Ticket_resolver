@@ -1,0 +1,100 @@
+# Learnings
+
+What we tried, what broke, and what we would tell the next project. Newest entries go at the end
+of the log. Numbers come from small tests, and each entry says how small.
+
+**Entry format:** problem → what we assumed → options → what we chose and why → what testing
+showed → lesson.
+
+## The five questions we ask at every step
+1. What is the worst wrong answer?
+2. What are we assuming about the data?
+3. How would we notice if this step failed?
+4. What is the simplest option that could work?
+5. Which test would prove us wrong?
+
+## Why the system looks like this
+The usual RAG question is "which text is most similar?". Ours is "which text applies to this
+person, and which of that answers the question?". Leave rules for Germany and France are nearly
+identical as text, so similarity can't separate them.
+
+| Choice | Instead of | Why | Known weakness |
+|---|---|---|---|
+| Split by heading and clause | Fixed-size pieces | A rule and its exception stay together | One section can cover many countries |
+| Header on every chunk (title, place, dates) | Plain text | "Staff receive 30 days" doesn't say who | A wrong tag makes a wrong header |
+| Filter, then search | Search, then filter | Other countries' text can't fill the results | A wrong tag hides a policy silently |
+| Meaning search + word search | Only one of them | "Vacation" vs "annual leave", and exact terms such as "SSP" | Word search is misled by common words |
+| Merge by rank (RRF) | Adding scores | The two scores have different scales | Ignores how strong a match is |
+| Postgres for everything | A separate vector database | One place to secure and keep in sync | May slow down at large scale |
+| Exact vector search | HNSW index | Misses nothing; the filtered set is small | Slows down as that set grows |
+| Fixed steps | An agent | Predictable, testable, auditable | Multi-part questions |
+
+## Log
+
+### 1. Tidy demo files hid the real problems (2026-12-23)
+- **Assumed:** documents look like our Northwind samples.
+- **Testing showed:** real pages brought their menus along as policy (about 106,000 characters on
+  one GitLab page), links cut sentences in half, and accented files were refused at random because
+  a check cut a character in two.
+- **Chose:** strip page navigation, join linked sentences, decode in steps.
+- **Lesson:** test with messy, real documents in the first week.
+
+### 2. Search always returns something (2026-12-24)
+- **Problem:** "How much sick pay do I get?" in France has no policy, yet the EU leave rule came back.
+- **Assumed:** better embeddings would fix it. They didn't: real ones still missed all 3 questions
+  that have no answer.
+- **Chose:** a judge that grades whether text helps to answer. A fixed similarity cut-off was
+  rejected, because no score means "relevant" across questions and languages.
+- **Testing showed:** 9 → 11 of 12 questions. It takes about 10 s per question on real policies.
+- **Lesson:** "most similar" isn't "relevant".
+
+### 3. Real embeddings didn't fix cross-language questions (2026-12-24)
+- **Problem:** an English question about French leave returned an English company page.
+- **Assumed:** a multilingual model solves it.
+- **Testing showed:** measured one step at a time, the vector search was right (French rule 1st).
+  Word search matched only English text, and merging pushed the French rule down.
+- **Chose:** translate the question into the languages of the policies that apply (about 2 s).
+- **Lesson:** measure each step on its own, or you blame the wrong one.
+
+### 4. The first translation fix broke something else (2026-12-24)
+- **Testing showed:** the cross-language questions were fixed, but a German question that used to
+  work lost its top answer. The English wording was matched against German text, where "a" and
+  "at" match by accident.
+- **Chose:** each wording's words are searched only in documents of its own language.
+- **Lesson:** after every fix, re-run what already worked.
+
+### 5. Overrides: one document isn't one topic (2026-12-24, ADR-0009)
+- **Problem:** a German leave policy hid the Global bereavement rule. A new German version forgot
+  that it replaces the Global one, so both rules came back.
+- **Assumed:** a document covers one topic, and editors remember to repeat a setting.
+- **Options:** most specific wins; links between clauses; by topic; ask the judge. See the ADR.
+- **Chose:** by topic, carried to new versions, with the judge as a safety net.
+- **Testing showed, step by step:**
+  1. Reading the topic list showed that topics alone fail: bereavement isn't one of the 10
+     defaults, so it inherits "leave". That is why the safety net exists.
+  2. The first net fired only if nothing in force helped. The real judge caught bereavement and
+     moving house 6 of 6 times, but missed "Can I carry unused leave into next year?": it graded
+     the German text 2 of 3, which counted as an answer.
+  3. The second version compares: flagged when a replaced rule fits better than every rule in
+     force. All 4 trap questions were flagged in 2 runs each. No false alarm on 3 normal questions
+     (2 runs) or the 12 Northwind questions.
+  4. The judge graded the same text differently between runs. The comparison caught both cases.
+- **Not proven:** 4 traps that we wrote ourselves are few. They go into the golden set.
+- **Lessons:** we had written both gaps down as "not covered yet" and built translation first. Order
+  known gaps by the harm of the wrong answer, not by how interesting they are. A fake judge proves
+  the wiring; only the real one showed that the rule was too strict.
+
+## Known problems, worst first
+1. A table with one row per country is returned whole, so France also sees Germany's row.
+2. A retired policy vanishes, even for questions about a date when it applied.
+3. The publish screen can't set or end an override; only the API can.
+4. Token counts are wrong for Japanese (3,405 characters counted as 333 tokens), so the size guard
+   doesn't protect there, and word search finds nothing.
+5. Word search treats all words as equally important ("days" counts as much as "bereavement").
+6. Twelve questions can't prove a choice. The golden set (~60) comes next, starting with these cases.
+
+## Questions for later
+- **Speed:** translation (~2 s) and the judge (~10 s on real policies) dominate. Options: a dedicated
+  reranker, fewer or shorter candidates, skipping steps that a question doesn't need.
+- **Are the right chunks passed on?** That is what the golden set measures. M4 must also check that
+  the evidence is enough, not only related.
