@@ -28,6 +28,5 @@ similarity only orders it.**
   small. HNSW with iterative scan is needed for large workspaces.
 - Query rewriting and sub-questions (small model).
 - **A question in another language than the policy.** Keyword search can only match text in the
-  question's language, so fusion lifts that text above a better vector match (measured
-  2026-12-24, PROGRESS.md). Planned: also search with the query translated into the languages
-  of the allowed documents. Until then the judge repairs the order when the text is in its top 50.
+  question's language, so fusion lifted that text above a better vector match. The question is
+  now translated first: see translation.md.

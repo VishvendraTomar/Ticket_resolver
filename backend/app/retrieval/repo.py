@@ -24,6 +24,7 @@ from app.knowledge.models import (
     VersionRelation,
     VersionStatus,
 )
+from app.retrieval.fusion import SearchText
 
 CANDIDATES = 50  # per ranked list
 
@@ -77,6 +78,33 @@ async def count_allowed(session: AsyncSession, f: Filter, model: str) -> tuple[i
     return row[0], row[1]
 
 
+_language = func.lower(func.split_part(Document.language, "-", 1))  # primary tag: "de"
+
+
+def _in_language(query: SearchText) -> list[ColumnElement[bool]]:
+    documents = select(Document.id)
+    if query.only_language is not None:
+        documents = documents.where(_language == query.only_language)
+    elif query.skip_languages:
+        documents = documents.where(_language.not_in(query.skip_languages))
+    else:
+        return []
+    return [Chunk.document_id.in_(documents)]
+
+
+async def allowed_languages(session: AsyncSession, f: Filter) -> list[str]:
+    """Primary language tags ("de") of the documents this person may see, most text first."""
+    stmt = (
+        select(_language)
+        .select_from(Chunk)
+        .join(Document, Document.id == Chunk.document_id)
+        .where(*allowed(f))
+        .group_by(_language)
+        .order_by(func.count().desc(), _language)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
 async def vector_ranking(
     session: AsyncSession, f: Filter, model: str, vector: list[float]
 ) -> list[uuid.UUID]:
@@ -93,13 +121,13 @@ async def vector_ranking(
     return list((await session.scalars(stmt)).all())
 
 
-async def keyword_ranking(session: AsyncSession, f: Filter, query: str) -> list[uuid.UUID]:
+async def keyword_ranking(session: AsyncSession, f: Filter, query: SearchText) -> list[uuid.UUID]:
     """Any query word may match (OR), stemmed in each document's own language."""
-    all_words = cast(func.plainto_tsquery(Chunk.ts_config, query), Text)
+    all_words = cast(func.plainto_tsquery(Chunk.ts_config, query.text), Text)
     any_word = cast(func.nullif(func.replace(all_words, " & ", " | "), ""), TSQUERY)
     stmt = (
         select(Chunk.id)
-        .where(*allowed(f), Chunk.tsv.bool_op("@@")(any_word))
+        .where(*allowed(f), *_in_language(query), Chunk.tsv.bool_op("@@")(any_word))
         .order_by(func.ts_rank(Chunk.tsv, any_word, 1).desc(), Chunk.id)
         .limit(CANDIDATES)
     )

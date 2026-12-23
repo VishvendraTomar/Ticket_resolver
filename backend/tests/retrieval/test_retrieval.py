@@ -39,9 +39,10 @@ class KB:
         """Publish a policy. Returns (document_id, version_id)."""
         relations = {k: kw.pop(k) for k in ("supersedes", "supplements") if k in kw}
         overrides = kw.pop("annex", {})
+        language = kw.pop("language", "en")
         md = unique_md(f"# {title}\n\n{body}")
         if document is None:
-            doc = await upload(self.client, self.who, self.ws, md, title=title)
+            doc = await upload(self.client, self.who, self.ws, md, title=title, language=language)
             document, vid = doc["id"], doc["versions"][0]["id"]
         else:
             vid = (await add_version(self.client, self.who, self.ws, document, md)).json()["id"]

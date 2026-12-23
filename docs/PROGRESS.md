@@ -18,10 +18,11 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 | Demos: Northwind questions; real public policies | `seed/demo_m3.py`, `seed/demo_real.py` | `test_demo_m3.py`; the real one is run by hand |
 
 | Reranker as a judge: drops text that doesn't help, so "nothing covers this" is recognised. OpenAI, development only (ADR-0008) | `app/providers/reranker` | `test_reranking.py`; live run below |
+| Question translated into the languages of the applicable policies; keywords only searched in their own language | `app/retrieval/translate.py`, `fusion.py::search_texts` | `test_translation.py`; live run below |
 
 ### M3 left
 1. Evidence score calibrated on the golden set; compare the judge with Cohere (production needs an EU-approved reranker). The judge is slow: about 10 s per question on the real policies.
-2. Query understanding with the small model: topic, sub-questions, rewrites, translation.
+2. Rest of query understanding with the small model: topic, sub-questions, rewrites, event date.
 3. Requesters table with dated history; work location vs contracting entity per topic.
 4. HNSW with iterative scan for large workspaces (search is exact today).
 5. Golden set (~60 cases), ablation report and the gate. Vertex is connected; the Cohere key is still needed.
@@ -54,7 +55,12 @@ has to find the text before the judge can see it, which needs real embeddings.
 - **Finding: keyword search hurts questions asked in another language.** For "How many days of
   paid leave do I earn per month?" (France), vector search ranks the French rule 1st; the
   keyword list has 38 matches, none French, and fusion then puts GitLab's page on top.
-  Translating the query (item 2 above, SPEC §9) is the planned fix. See retrieval.md.
+  Fixed by translating the question (translation.md).
+- **With translation, no judge:** the English questions about French leave and German sick pay
+  both find the right country's law first. The first version pushed § 3 of the German leave act
+  below § 7, because English words matched German text by accident; keywords are now searched
+  only in their own language, and § 3 is first again. Northwind stays at 9 of 12 (the 3 misses
+  have no policy to find). Cost: one Gemini call, about 2 s (median of 6; the first is slower).
 
 ## M2 delivered so far (PLAN §2, M2)
 Decisions taken from the owner on 2026-11-25: Vertex AI `gemini-embedding-001`
@@ -243,7 +249,7 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Continue M3 with item 2 (query understanding, translation first: see the finding above). Open questions for the owner:
+Continue M3 with item 2 (rest of query understanding). Open questions for the owner:
 - Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 - Mixed-country sections: is "flag it and let the editor split it" right?
 

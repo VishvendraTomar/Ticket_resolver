@@ -1,7 +1,8 @@
 """Retrieval (SPEC §9): context → hard filter → hybrid search → fusion → expansion →
-precedence → reranking. docs/failure-modes/retrieval.md, precedence.md, reranking.md.
+precedence → reranking. docs/failure-modes/retrieval.md, translation.md, precedence.md,
+reranking.md.
 
-Not here yet (rest of M3): query understanding, calibrated evidence score.
+Not here yet (rest of M3): the rest of query understanding, calibrated evidence score.
 """
 
 from __future__ import annotations
@@ -20,9 +21,10 @@ from app.knowledge import service as knowledge
 from app.knowledge.jurisdictions import JurisdictionTree, load_tree
 from app.knowledge.models import JurisdictionLevel
 from app.providers.embeddings.base import Embedder, InputType
+from app.providers.llm.base import LLM
 from app.providers.reranker.base import Reranker, RerankerError
 from app.retrieval import repo
-from app.retrieval.fusion import expand_query, rrf
+from app.retrieval.fusion import SearchText, rrf, search_texts
 from app.retrieval.schemas import (
     Hit,
     LinkedSection,
@@ -31,6 +33,7 @@ from app.retrieval.schemas import (
     RetrieveStatus,
     RetrieveTrace,
 )
+from app.retrieval.translate import translate_query
 from app.tenancy.models import Workspace
 from app.tenancy.service import WorkspaceAccess
 
@@ -45,7 +48,7 @@ async def _search(
     session: AsyncSession,
     f: repo.Filter,
     model: str,
-    queries: list[str],
+    queries: list[SearchText],
     vectors: list[list[float]],
 ) -> list[tuple[uuid.UUID, float]]:
     rankings = []
@@ -59,6 +62,7 @@ async def retrieve(
     session: AsyncSession,
     access: WorkspaceAccess,
     embedder: Embedder,
+    llm: LLM,
     reranker: Reranker | None,
     body: RetrieveIn,
 ) -> RetrieveOut:
@@ -73,9 +77,8 @@ async def retrieve(
             f"This workspace is indexed with {model}, but the server uses {embedder.model_key}"
         )
     glossary = [(t.term, t.synonyms) for t in await knowledge.list_glossary(session, access)]
-    queries = expand_query(body.query, glossary)
     trace = RetrieveTrace(
-        queries=queries, embedding_model=model, allowed_chunks=0, chunks_without_embedding=0
+        queries=[body.query], embedding_model=model, allowed_chunks=0, chunks_without_embedding=0
     )
 
     if context.country is None:  # never fall back to Global (context.md #1)
@@ -85,7 +88,12 @@ async def retrieve(
     trace.allowed_chunks, trace.chunks_without_embedding = await repo.count_allowed(
         session, f, model
     )
-    vectors = await embedder.embed(queries, InputType.QUERY)
+    languages = await repo.allowed_languages(session, f)
+    translated = await translate_query(llm, body.query, languages)
+    trace.untranslated, trace.translation_model = translated.untranslated, translated.model
+    queries = search_texts(body.query, translated.texts, translated.question_language, glossary)
+    trace.queries = [q.text for q in queries]
+    vectors = await embedder.embed(trace.queries, InputType.QUERY)
     fused = await _search(session, f, model, queries, vectors)
     clarify = await _what_matters(session, f, tree, context, fields, model, queries, vectors)
     hits = await _load(session, f, tree, fused)
@@ -150,7 +158,7 @@ async def _what_matters(
     context: RequesterContext,
     fields: dict[str, list[str]],
     model: str,
-    queries: list[str],
+    queries: list[SearchText],
     vectors: list[list[float]],
 ) -> list[str]:
     """Missing values that would change the top results (context.md #3). Names only."""

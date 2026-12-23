@@ -58,7 +58,10 @@ class Hit(BaseModel):
 
 
 class RetrieveTrace(BaseModel):
-    queries: list[str]
+    queries: list[str]  # as asked first, then translations and glossary variants
+    # Languages of applicable policies the question couldn't be put into.
+    untranslated: list[str] = []
+    translation_model: str | None = None
     embedding_model: str
     allowed_chunks: int
     chunks_without_embedding: int

@@ -1,11 +1,12 @@
-"""Pure ranking helpers: Reciprocal Rank Fusion and glossary expansion."""
+"""Pure ranking helpers: which texts to search with, and Reciprocal Rank Fusion."""
 
 from __future__ import annotations
 
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 RRF_K = 60  # the constant from the original RRF paper; not tuned
 
@@ -29,3 +30,33 @@ def expand_query(query: str, glossary: Iterable[tuple[str, Sequence[str]]]) -> l
         if present:
             extra += [w for w in group if w not in present and w not in extra]
     return [query, f"{query} {' '.join(extra)}"] if extra else [query]
+
+
+@dataclass(frozen=True)
+class SearchText:
+    """One wording of the question. Meaning is compared with every document; keywords only
+    with documents in the wording's own language: elsewhere, words like "a" and "at" match
+    by accident (translation.md #7)."""
+
+    text: str
+    only_language: str | None = None  # None: any language, except the ones below
+    skip_languages: frozenset[str] = frozenset()
+
+
+def search_texts(
+    query: str,
+    translations: Mapping[str, str],
+    query_language: str | None,
+    glossary: Iterable[tuple[str, Sequence[str]]],
+) -> list[SearchText]:
+    """The question as asked first, then its translations; each with its glossary variant."""
+
+    def same(a: str, b: str) -> bool:
+        return a.casefold().split() == b.casefold().split()
+
+    others = {code: text for code, text in translations.items() if not same(text, query)}
+    skip = frozenset(others) - {query_language} if query_language else frozenset()
+    texts = [SearchText(query, skip_languages=skip)]
+    texts += [SearchText(text, only_language=code) for code, text in others.items()]
+    terms = list(glossary)
+    return [replace(t, text=variant) for t in texts for variant in expand_query(t.text, terms)]
