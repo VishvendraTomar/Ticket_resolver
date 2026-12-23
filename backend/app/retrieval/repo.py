@@ -1,0 +1,159 @@
+"""Retrieval queries. Every search goes through `allowed()`: the hard filter (SPEC §9.2)."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from sqlalchemy import ColumnElement, Text, bindparam, cast, func, or_, select, text
+from sqlalchemy.dialects.postgresql import JSONB, TSQUERY
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from app.knowledge.models import (
+    Chunk,
+    ChunkEmbedding,
+    Document,
+    DocumentVersion,
+    RelationKind,
+    Section,
+    SectionRef,
+    VersionRelation,
+    VersionStatus,
+)
+
+CANDIDATES = 50  # per ranked list
+
+
+@dataclass(frozen=True)
+class Filter:
+    workspace_id: uuid.UUID
+    jurisdictions: Sequence[str]
+    event_date: date
+    scope: dict[str, str]
+    # Only for finding out whether a missing value matters (context.md #3): scope fields we
+    # don't know match anything. Text found this way is never returned.
+    ignore_unknown_scope: bool = False
+
+
+# A chunk's scope value must be '*' or the requester's. Unknown (NULL) never matches.
+_SCOPE_STRICT = """NOT EXISTS (
+    SELECT 1 FROM jsonb_each_text(chunks.scope) AS s(key, value)
+    WHERE s.value <> '*' AND s.value IS DISTINCT FROM (CAST(:req_scope AS jsonb) ->> s.key))"""
+_SCOPE_RELAXED = """NOT EXISTS (
+    SELECT 1 FROM jsonb_each_text(chunks.scope) AS s(key, value)
+    WHERE s.value <> '*' AND s.value <> (CAST(:req_scope AS jsonb) ->> s.key))"""
+
+
+def allowed(f: Filter) -> list[ColumnElement[bool]]:
+    scope_sql = _SCOPE_RELAXED if f.ignore_unknown_scope else _SCOPE_STRICT
+    scope = text(scope_sql).bindparams(bindparam("req_scope", f.scope, type_=JSONB))
+    return [
+        Chunk.workspace_id == f.workspace_id,
+        Chunk.version_status == VersionStatus.PUBLISHED,
+        Chunk.jurisdiction_code.in_(f.jurisdictions),
+        Chunk.effective_from <= f.event_date,
+        or_(Chunk.effective_to.is_(None), Chunk.effective_to > f.event_date),
+        scope,  # type: ignore[list-item]
+    ]
+
+
+async def count_allowed(session: AsyncSession, f: Filter, model: str) -> tuple[int, int]:
+    """(allowed chunks, those without a vector for this model)."""
+    row = (
+        await session.execute(
+            select(func.count(), func.count().filter(ChunkEmbedding.chunk_id.is_(None)))
+            .select_from(Chunk)
+            .outerjoin(
+                ChunkEmbedding,
+                (ChunkEmbedding.chunk_id == Chunk.id) & (ChunkEmbedding.model == model),
+            )
+            .where(*allowed(f))
+        )
+    ).one()
+    return row[0], row[1]
+
+
+async def vector_ranking(
+    session: AsyncSession, f: Filter, model: str, vector: list[float]
+) -> list[uuid.UUID]:
+    """Exact search over the allowed chunks (no index needed while that set is small)."""
+    pool = (
+        select(Chunk.id, ChunkEmbedding.embedding)
+        .join(ChunkEmbedding, ChunkEmbedding.chunk_id == Chunk.id)
+        .where(*allowed(f), ChunkEmbedding.model == model)
+        .cte("pool")
+        .prefix_with("MATERIALIZED")
+    )
+    distance = pool.c.embedding.cosine_distance(vector)
+    stmt = select(pool.c.id).order_by(distance, pool.c.id).limit(CANDIDATES)
+    return list((await session.scalars(stmt)).all())
+
+
+async def keyword_ranking(session: AsyncSession, f: Filter, query: str) -> list[uuid.UUID]:
+    """Any query word may match (OR), stemmed in each document's own language."""
+    all_words = cast(func.plainto_tsquery(Chunk.ts_config, query), Text)
+    any_word = cast(func.nullif(func.replace(all_words, " & ", " | "), ""), TSQUERY)
+    stmt = (
+        select(Chunk.id)
+        .where(*allowed(f), Chunk.tsv.bool_op("@@")(any_word))
+        .order_by(func.ts_rank(Chunk.tsv, any_word, 1).desc(), Chunk.id)
+        .limit(CANDIDATES)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def chunks_by_id(session: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, Chunk]:
+    rows = await session.scalars(select(Chunk).where(Chunk.id.in_(ids)))
+    return {c.id: c for c in rows}
+
+
+async def load_hits(session: AsyncSession, f: Filter, ids: Sequence[uuid.UUID]) -> Sequence[Any]:
+    stmt = (
+        select(Chunk, Section, DocumentVersion.version_number, Document.title)
+        .join(Section, Section.id == Chunk.section_id)
+        .join(DocumentVersion, DocumentVersion.id == Chunk.version_id)
+        .join(Document, Document.id == Chunk.document_id)
+        .where(*allowed(f), Chunk.id.in_(ids))
+    )
+    return (await session.execute(stmt)).all()
+
+
+async def linked_sections(
+    session: AsyncSession, f: Filter, section_ids: Sequence[uuid.UUID]
+) -> Sequence[Any]:
+    """One cross-reference hop. The target must pass the filter too (retrieval.md #3)."""
+    applies = select(Chunk.id).where(*allowed(f), Chunk.section_id == Section.id).exists()
+    stmt = (
+        select(SectionRef.from_section_id, SectionRef.target_text, Section.id, Section.text)
+        .join(Section, Section.id == SectionRef.to_section_id)
+        .where(SectionRef.from_section_id.in_(section_ids), applies)
+        .order_by(Section.ordinal)
+    )
+    return (await session.execute(stmt)).all()
+
+
+async def overrides(session: AsyncSession, f: Filter) -> dict[uuid.UUID, uuid.UUID]:
+    """Replaced document id → the version in force for this requester that replaces it.
+
+    Relations point at versions, but a relation covers the whole target document, so an
+    override survives a new version of it (precedence.md #3).
+    """
+    target = aliased(DocumentVersion)
+    in_force = select(Chunk.version_id).where(*allowed(f))
+    stmt = (
+        select(target.document_id, VersionRelation.from_version_id)
+        .join(target, target.id == VersionRelation.to_version_id)
+        .join(DocumentVersion, DocumentVersion.id == VersionRelation.from_version_id)
+        .where(
+            VersionRelation.workspace_id == f.workspace_id,
+            VersionRelation.kind == RelationKind.SUPERSEDES,
+            VersionRelation.from_version_id.in_(in_force),
+            target.document_id != DocumentVersion.document_id,
+        )
+        .order_by(VersionRelation.from_version_id)
+    )
+    return {doc: by for doc, by in (await session.execute(stmt)).all()}

@@ -1,5 +1,8 @@
 # Gaps at the current stage (2026-11-28)
 
+> **2026-12-23:** M3 has started. What's done and what's left of it is in
+> [PROGRESS.md](PROGRESS.md); the M3 list in section 5 predates that.
+
 **Where we are:** M1 is complete. M2 is built and CI is green on all three
 jobs (since `8a7c1e5`). M3–M7 haven't started. This document lists
 everything that's missing, unverified or undecided, so nothing is mistaken

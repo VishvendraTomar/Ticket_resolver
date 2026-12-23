@@ -1,0 +1,188 @@
+"""Retrieval (SPEC §9): context → hard filter → hybrid search → fusion → expansion →
+precedence. docs/failure-modes/retrieval.md, precedence.md.
+
+Not here yet (rest of M3): query understanding, reranking, evidence score.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from dataclasses import replace
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.context.schemas import RequesterContext
+from app.context.service import build_context
+from app.core.errors import Conflict
+from app.knowledge import service as knowledge
+from app.knowledge.jurisdictions import JurisdictionTree, load_tree
+from app.knowledge.models import JurisdictionLevel
+from app.providers.embeddings.base import Embedder, InputType
+from app.retrieval import repo
+from app.retrieval.fusion import expand_query, rrf
+from app.retrieval.schemas import (
+    Hit,
+    LinkedSection,
+    RetrieveIn,
+    RetrieveOut,
+    RetrieveStatus,
+    RetrieveTrace,
+)
+from app.tenancy.models import Workspace
+from app.tenancy.service import WorkspaceAccess
+
+# A missing value "matters" if one of this many top results depends on it.
+CLARIFY_TOP = 3
+
+
+async def _search(
+    session: AsyncSession,
+    f: repo.Filter,
+    model: str,
+    queries: list[str],
+    vectors: list[list[float]],
+) -> list[tuple[uuid.UUID, float]]:
+    rankings = []
+    for query, vector in zip(queries, vectors, strict=True):
+        rankings.append(await repo.vector_ranking(session, f, model, vector))
+        rankings.append(await repo.keyword_ranking(session, f, query))
+    return rrf(rankings)
+
+
+async def retrieve(
+    session: AsyncSession, access: WorkspaceAccess, embedder: Embedder, body: RetrieveIn
+) -> RetrieveOut:
+    tree = await load_tree(session)
+    fields = {f.key: f.allowed_values for f in await knowledge.list_scope_fields(session, access)}
+    context = build_context(body.requester, tree, fields)
+
+    workspace = await session.get_one(Workspace, access.workspace_id)
+    model = workspace.active_embedding_model or embedder.model_key
+    if model != embedder.model_key:
+        raise Conflict(
+            f"This workspace is indexed with {model}, but the server uses {embedder.model_key}"
+        )
+    glossary = [(t.term, t.synonyms) for t in await knowledge.list_glossary(session, access)]
+    queries = expand_query(body.query, glossary)
+    trace = RetrieveTrace(
+        queries=queries, embedding_model=model, allowed_chunks=0, chunks_without_embedding=0
+    )
+
+    if context.country is None:  # never fall back to Global (context.md #1)
+        return _out(RetrieveStatus.NEEDS_CONTEXT, context, ["country"], [], [], trace)
+
+    f = repo.Filter(access.workspace_id, context.chain, context.event_date, context.scope)
+    trace.allowed_chunks, trace.chunks_without_embedding = await repo.count_allowed(
+        session, f, model
+    )
+    vectors = await embedder.embed(queries, InputType.QUERY)
+    fused = await _search(session, f, model, queries, vectors)
+    clarify = await _what_matters(session, f, tree, context, fields, model, queries, vectors)
+    hits = await _load(session, f, tree, fused)
+    applicable = [h for h in hits if h.overridden_by_version_id is None][: body.limit]
+    overridden = [h for h in hits if h.overridden_by_version_id is not None][: body.limit]
+    await _attach_links(session, f, applicable)
+
+    if applicable:
+        status = RetrieveStatus.OK
+    else:
+        status = RetrieveStatus.NEEDS_CONTEXT if clarify else RetrieveStatus.NO_EVIDENCE
+    return _out(status, context, clarify, applicable, overridden, trace)
+
+
+def _out(
+    status: RetrieveStatus,
+    context: RequesterContext,
+    clarify: list[str],
+    hits: list[Hit],
+    overridden: list[Hit],
+    trace: RetrieveTrace,
+) -> RetrieveOut:
+    return RetrieveOut(
+        status=status,
+        context=context,
+        clarify=clarify,
+        hits=hits,
+        overridden=overridden,
+        trace=trace,
+    )
+
+
+async def _what_matters(
+    session: AsyncSession,
+    f: repo.Filter,
+    tree: JurisdictionTree,
+    context: RequesterContext,
+    fields: dict[str, list[str]],
+    model: str,
+    queries: list[str],
+    vectors: list[list[float]],
+) -> list[str]:
+    """Missing values that would change the top results (context.md #3). Names only."""
+    states = (
+        [
+            code
+            for code, parent in tree.parents.items()
+            if parent == context.country and tree.levels[code] is JurisdictionLevel.STATE
+        ]
+        if context.state is None
+        else []
+    )
+    if not states and not (fields.keys() - context.scope.keys()):
+        return []
+    wider = replace(f, jurisdictions=[*f.jurisdictions, *states], ignore_unknown_scope=True)
+    top = (await _search(session, wider, model, queries, vectors))[:CLARIFY_TOP]
+    missing: set[str] = set()
+    for chunk in (await repo.chunks_by_id(session, [i for i, _ in top])).values():
+        if chunk.jurisdiction_code in states:
+            missing.add("state")
+        missing |= {k for k, v in chunk.scope.items() if v != "*" and k not in context.scope}
+    return sorted(missing)
+
+
+async def _load(
+    session: AsyncSession,
+    f: repo.Filter,
+    tree: JurisdictionTree,
+    fused: list[tuple[uuid.UUID, float]],
+) -> list[Hit]:
+    scores = dict(fused)
+    replaced = await repo.overrides(session, f)
+    hits = [
+        Hit(
+            chunk_id=chunk.id,
+            text=chunk.text,
+            section_id=section.id,
+            section_text=section.text,
+            heading_path=section.heading_path,
+            clause_number=section.clause_number,
+            document_id=chunk.document_id,
+            document_title=title,
+            version_id=chunk.version_id,
+            version_number=number,
+            effective_from=chunk.effective_from,
+            effective_to=chunk.effective_to,
+            jurisdiction_code=chunk.jurisdiction_code,
+            level=tree.levels[chunk.jurisdiction_code],
+            scope=chunk.scope,
+            topic_id=chunk.topic_id,
+            score=scores[chunk.id],
+            linked=[],
+            overridden_by_version_id=replaced.get(chunk.document_id),
+        )
+        for chunk, section, number, title in await repo.load_hits(session, f, list(scores))
+    ]
+    return sorted(hits, key=lambda h: (-h.score, str(h.chunk_id)))
+
+
+async def _attach_links(session: AsyncSession, f: repo.Filter, hits: list[Hit]) -> None:
+    by_section: dict[uuid.UUID, list[LinkedSection]] = defaultdict(list)
+    for source, target_text, section_id, section_text in await repo.linked_sections(
+        session, f, [h.section_id for h in hits]
+    ):
+        by_section[source].append(
+            LinkedSection(section_id=section_id, target_text=target_text, text=section_text)
+        )
+    for hit in hits:
+        hit.linked = by_section[hit.section_id]

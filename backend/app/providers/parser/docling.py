@@ -87,7 +87,7 @@ class DoclingParser:
 
     def parse(self, data: bytes, mime_type: str, file_name: str) -> ParsedDocument:
         from docling.datamodel.base_models import ConversionStatus
-        from docling_core.types.doc import InlineGroup
+        from docling_core.types.doc.items.group import InlineGroup
         from docling_core.types.doc.items.table.table import TableItem
         from docling_core.types.doc.items.text import (
             ListItem,

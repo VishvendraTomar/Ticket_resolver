@@ -1,9 +1,37 @@
 # Progress
 
 ## Current milestone
-**M2 — Knowledge base: almost complete (paused 2026-11-25 at the owner's
-request).** Everything in PLAN §2 M2 is built and tested; CI is fully green
-since 8a7c1e5. Only the live Vertex runs are left (see "M2 — what's left"). M1 is complete (below).
+**M3 — Retrieval: in progress** (branch `m3-retrieval`, started 2026-12-23).
+M2 is built; its live Vertex run is still pending (see "M2 — what's left").
+**The system finds policy text. It doesn't write answers yet (M4).**
+
+### M3 done
+| Item | Where | Verified by |
+|------|-------|-------------|
+| Failure-mode notes | `docs/failure-modes/context.md`, `retrieval.md`, `precedence.md` | — |
+| Requester context: country, state, scope, event date; jurisdiction chain | `app/context` | `test_context.py` |
+| Hard filter in SQL: workspace, published, chain, scope, date | `app/retrieval/repo.py::allowed` | compared with an independent check for 84 requesters; deliberately breaking the country, date, scope or link filter fails the tests |
+| Vector (exact) + keyword search, glossary synonyms, RRF, parent section, one reference hop | `app/retrieval` | `test_retrieval.py`, `test_fusion.py` |
+| Precedence: `supersedes` sets a rule aside visibly; `supplements` keeps both | `repo.py::overrides` | `test_retrieval.py` |
+| Asks for a missing state or worker type only when it would change the result | `service.py::_what_matters` | `test_retrieval.py` |
+| `POST /v1/workspaces/{id}/retrieve` | `app/api/v1/retrieval.py` | cross-tenant case |
+| Demos: Northwind questions; real public policies | `seed/demo_m3.py`, `seed/demo_real.py` | `test_demo_m3.py`; the real one is run by hand |
+
+### M3 left
+1. Reranker (interface, fake, Cohere) and an evidence score, so "nothing covers this" is recognised.
+2. Query understanding with the small model: topic, sub-questions, rewrites, translation.
+3. Requesters table with dated history; work location vs contracting entity per topic.
+4. HNSW with iterative scan for large workspaces (search is exact today).
+5. Golden set (~60 cases), ablation report and the gate. **Needs Vertex and Cohere credentials.**
+
+### Found with real policies (2026-12-23)
+Fixed: files with accented letters refused at random (`uploads.py`); web menus indexed as
+policy; sentences with links cut into pieces; "schedule must" read as a reference.
+Open: one section covering several countries (tagging.md); FAQ pages whose questions
+aren't headings (California) give vague sections.
+
+With the fake (word-overlap) embeddings, the first result came from the expected document, or was
+rightly empty, for 7 of 12 Northwind questions. That number says nothing about real models.
 
 ## M2 delivered so far (PLAN §2, M2)
 Decisions taken from the owner on 2026-11-25: Vertex AI `gemini-embedding-001`
@@ -192,9 +220,9 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Finish M2: the live Vertex runs once credentials exist (see "M2 — what's
-left"). Then stop; M3 starts after your decisions. The full list of what's
-missing, unverified or undecided is in `docs/gaps.md`.
+Continue M3 with item 1 (reranker + evidence score). Open questions for the owner:
+- Vertex project + ADC, and a Cohere key: needed for any quality number.
+- Mixed-country sections: is "flag it and let the editor split it" right?
 
 ## Docs
 - 2026-11-28: added `docs/README.md` (index), `architecture.md`, `api.md`,

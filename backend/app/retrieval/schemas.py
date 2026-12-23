@@ -1,0 +1,71 @@
+"""API schemas for retrieval."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+from app.context.schemas import RequesterContext, RequesterIn
+from app.knowledge.models import JurisdictionLevel
+
+
+class RetrieveIn(BaseModel):
+    query: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    requester: RequesterIn = Field(default_factory=RequesterIn)
+    limit: int = Field(default=8, ge=1, le=20)
+
+
+class RetrieveStatus(StrEnum):
+    # Text that applies to this person was found. Not a claim that it answers the question.
+    OK = "ok"
+    NEEDS_CONTEXT = "needs_context"
+    NO_EVIDENCE = "no_evidence"
+
+
+class LinkedSection(BaseModel):
+    """A section this one refers to ("see Annex A"), if it applies to this person too."""
+
+    section_id: uuid.UUID
+    target_text: str
+    text: str
+
+
+class Hit(BaseModel):
+    chunk_id: uuid.UUID
+    text: str
+    section_id: uuid.UUID
+    section_text: str
+    heading_path: list[str]
+    clause_number: str | None
+    document_id: uuid.UUID
+    document_title: str
+    version_id: uuid.UUID
+    version_number: int
+    effective_from: date
+    effective_to: date | None
+    jurisdiction_code: str
+    level: JurisdictionLevel
+    scope: dict[str, str]
+    topic_id: uuid.UUID | None
+    score: float  # fused rank score: orders results, says nothing about answer quality
+    linked: list[LinkedSection]
+    overridden_by_version_id: uuid.UUID | None = None
+
+
+class RetrieveTrace(BaseModel):
+    queries: list[str]
+    embedding_model: str
+    allowed_chunks: int
+    chunks_without_embedding: int
+
+
+class RetrieveOut(BaseModel):
+    status: RetrieveStatus
+    context: RequesterContext
+    clarify: list[str]  # missing fields that would change the result: "country", "state", ...
+    hits: list[Hit]
+    overridden: list[Hit]  # applies here, but an in-force policy replaces it
+    trace: RetrieveTrace

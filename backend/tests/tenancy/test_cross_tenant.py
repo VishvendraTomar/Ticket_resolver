@@ -363,6 +363,20 @@ async def case_list_job_failures(client: AsyncClient, w: World) -> None:
     assert a == []
 
 
+async def case_retrieve(client: AsyncClient, w: World) -> None:
+    from tests.knowledge.helpers import publish
+
+    v = await _b_ready(client, w)
+    await publish(client, w.bob, w.ws_b, v, ack=True)
+    body = {"query": "annual leave days", "requester": {"country": "DE"}}
+    path = "/v1/workspaces/{}/retrieve"
+    b = (await client.post(path.format(w.ws_b), json=body, headers=w.bob.headers)).json()
+    assert b["hits"]  # Bob finds his own policy
+    await _alice_404(client, "POST", [path.format(w.ws_b)], json=body, headers=w.alice.headers)
+    a = (await client.post(path.format(w.ws_a), json=body, headers=w.alice.headers)).json()
+    assert (a["status"], a["hits"], a["trace"]["allowed_chunks"]) == ("no_evidence", [], 0)
+
+
 CASES: dict[tuple[str, str], Case] = {
     ("GET", "/v1/me"): case_get_me,
     ("POST", "/v1/workspaces"): case_create_workspace,
@@ -390,6 +404,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retire"): case_retire_version,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retry"): case_retry_version,
     ("GET", "/v1/workspaces/{workspace_id}/coverage"): case_get_coverage,
+    ("POST", "/v1/workspaces/{workspace_id}/retrieve"): case_retrieve,
     ("GET", "/v1/workspaces/{workspace_id}/job-failures"): case_list_job_failures,
 }
 

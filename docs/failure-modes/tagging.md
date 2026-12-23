@@ -19,3 +19,9 @@ suggestion ever reaches a published version without a human confirming it.**
 | 7 | A section is tagged with a jurisdiction outside its version's (an "FR" annex inside a "DE" policy) | Tree check: a section's jurisdiction must be the version's or a descendant of it | 422 on confirm | `test_tagging.py::test_section_jurisdiction_must_be_within_version` |
 | 8 | Scope values that don't exist ("worker_type: freelancer" when the field only allows employee, contractor) | Validated against the workspace's scope fields | 422 | `test_tagging.py::test_scope_values_are_validated` |
 | 9 | Confirmed tags are wrong anyway | Coverage map ([ingestion](ingestion.md) #15) shows what each country actually has | Editors spot gaps and oddities before tickets do | `test_coverage.py::test_coverage_counts_published_only` |
+
+## Not covered yet
+- **One section, several countries.** Tags go down to section level. A real GitLab
+  section says "USA: submit to Tilt … All other locations: …", so a German asker
+  is shown the US instruction too. Nothing detects this yet. Proposal: flag
+  sections that name a country outside their own tag, and let the editor split them.
