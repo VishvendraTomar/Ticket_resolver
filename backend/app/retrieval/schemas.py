@@ -76,6 +76,7 @@ class RetrieveTrace(BaseModel):
 
 
 class RetrieveOut(BaseModel):
+    question_id: uuid.UUID  # look it up again: GET /questions/{id}
     status: RetrieveStatus
     context: RequesterContext
     clarify: list[str]  # missing fields that would change the result: "country", "state", ...

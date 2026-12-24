@@ -41,7 +41,7 @@ Later: GCP (Cloud Run, Cloud SQL, Memorystore, Cloud Storage)
 - M2 demo (Northwind knowledge base): cd backend && uv run python ../seed/demo_m2.py   (add --api-url http://localhost:8000 to use a running worker)
 - M3 demo (questions as different people): cd backend && uv run python ../seed/demo_m3.py
 - Real public policies (needs internet): cd backend && uv run python ../seed/demo_real.py   (--no-pdf skips the PDF models)
-- Ingestion worker: cd backend && uv run celery -A workers.celery_app worker -Q ingestion,maintenance -c 2 -B -s /tmp/celerybeat-schedule   (-B: also continues stopped documents; not on Windows, run "beat" separately)
+- Worker: cd backend && uv run celery -A workers.celery_app worker -Q ingestion,resolution,maintenance -c 2 -B -s /tmp/celerybeat-schedule   (-B: also continues stopped documents and questions; not on Windows, run "beat" separately)
 - Frontend: cd web && npm run dev   (API: cd backend && uv run uvicorn app.main:app --reload)
 - Frontend checks: cd web && npm run lint && npm run typecheck && npm test && npm run build
 

@@ -17,7 +17,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import math
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,7 +27,6 @@ from typing import Any
 from pgvector.sqlalchemy import Vector
 from pydantic import TypeAdapter
 from sqlalchemy import CursorResult, bindparam, delete, func, insert, select, text, update
-from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
@@ -57,13 +55,13 @@ from app.knowledge.models import (
 from app.providers.embeddings.base import (
     Embedder,
     EmbeddingError,
-    EmbeddingUnavailable,
     InputType,
 )
 from app.providers.llm.base import LLM
 from app.providers.parser.base import ParsedDocument, ParseError, Parser
 from app.providers.storage.base import Storage
 from app.runs import service as logbook
+from app.runs.failures import LeaseLost, kind_of
 from app.runs.models import ErrorKind
 from app.tenancy.models import Workspace
 
@@ -77,15 +75,8 @@ MAX_CRASHES = 3  # in a row, at the same step (runs.md #5)
 # document that failed before the change is split again (runs.md #4).
 SPLIT_RULES = 1
 
-# Worth retrying: provider hiccups and dropped connections. Everything else fails at once.
-TRANSIENT = (EmbeddingUnavailable, OperationalError, InterfaceError, ConnectionError, TimeoutError)
-
 log = logging.getLogger(__name__)
 _parsed = TypeAdapter(ParsedDocument)
-
-
-class LeaseLost(Exception):
-    """Another run took over this version; this run's results are discarded."""
 
 
 class KeepsCrashing(Exception):
@@ -144,7 +135,7 @@ async def _claim(
         version.pipeline_error = None
         document = await session.get_one(Document, version.document_id)
         await session.flush()
-        logbook_id = await logbook.open_run(session, workspace_id, version_id)
+        logbook_id = await logbook.open_run(session, workspace_id, version_id=version_id)
         session.expunge_all()
         return Claim(version.pipeline_run_id, logbook_id, version, document)
 
@@ -225,11 +216,10 @@ async def _step(
     except LeaseLost:
         raise
     except Exception as exc:
-        kind = ErrorKind.TEMPORARY if isinstance(exc, TRANSIENT) else ErrorKind.PERMANENT
         try:
             async with _tx(sm, workspace_id) as session:
                 await _locked_with_lease(session, claim.version.id, claim.run_id)
-                await logbook.fail(session, step_id, kind, f"{type(exc).__name__}: {exc}")
+                await logbook.fail(session, step_id, kind_of(exc), f"{type(exc).__name__}: {exc}")
         except LeaseLost as lost:
             raise lost from exc  # our error says nothing about the run that took over
         except Exception as log_exc:  # the database is down too: the original error matters more
@@ -715,7 +705,7 @@ async def claim_stalled(
             version.pipeline_run_id = None
             version.pipeline_lease_until = leases.pickup_deadline()
             embedding = version.pipeline_status is PipelineStatus.EMBEDDING
-            await logbook.close_interrupted(session, version_id)
+            await logbook.close_interrupted(session, version_id=version_id)
         out.append((workspace_id, version_id, "embed" if embedding else "ingest"))
     return out
 
@@ -747,7 +737,3 @@ async def record_failure(
                 payload={"version_id": str(version_id)},
             )
         )
-
-
-def backoff_seconds(attempt: int, base: float = 10.0, cap: float = 600.0) -> float:
-    return min(cap, base * math.pow(2, attempt))

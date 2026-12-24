@@ -49,6 +49,7 @@ for final answers (M4). Full list in [gaps.md](gaps.md) §3.
 | [0006](adr/0006-m2-providers-vertex-docling.md) | Vertex AI (EU) for embeddings and LLM; Docling for parsing | Accepted |
 | [0007](adr/0007-ingestion-jobs-celery.md) | Ingestion jobs on Celery with leases and a dead-letter table | Accepted |
 | [0012](adr/0012-logbook-of-steps.md) | A logbook of steps in Postgres, to continue after a failure | Accepted |
+| [0013](adr/0013-questions-continue.md) | Questions are stored and continue after a failure | Accepted |
 
 ## Failure-mode notes
 

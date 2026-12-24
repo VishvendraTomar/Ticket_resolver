@@ -125,6 +125,9 @@ class Settings(BaseSettings):
     reranker_provider: RerankerProvider = RerankerProvider.NONE
     reranker_model: str = "gpt-5.6-luna"
     reranker_timeout_seconds: int = 30
+
+    # The text of questions, the person's facts and the results are removed after this.
+    question_retention_days: int = Field(default=90, ge=1)
     openai_api_key: SecretStr | None = None
 
     @model_validator(mode="after")

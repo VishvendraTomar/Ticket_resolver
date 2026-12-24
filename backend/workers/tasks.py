@@ -1,4 +1,4 @@
-"""Thin Celery tasks around app/ingestion/pipeline.py (ADR-0007)."""
+"""Thin Celery tasks around app/ingestion/pipeline.py and app/questions (ADR-0007, 0012, 0013)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,10 @@ from app.ingestion import pipeline
 from app.providers.embeddings import get_embedder
 from app.providers.llm import get_llm
 from app.providers.parser import get_parser
+from app.providers.reranker import get_reranker
 from app.providers.storage import get_storage
+from app.questions import service as questions
+from app.runs.failures import TRANSIENT, LeaseLost, backoff_seconds
 from workers.celery_app import celery_app
 
 log = logging.getLogger(__name__)
@@ -65,11 +68,11 @@ def _run(task: Task, name: str, workspace_id: str, version_id: str, job: Job) ->
         try:
             try:
                 return await job(sm), None
-            except pipeline.LeaseLost:
+            except LeaseLost:
                 return pipeline.SKIPPED, None
-            except pipeline.TRANSIENT as exc:
+            except TRANSIENT as exc:
                 if attempts <= MAX_RETRIES:
-                    delay = pipeline.backoff_seconds(attempts - 1)
+                    delay = backoff_seconds(attempts - 1)
                     await pipeline.wait_for_retry(sm, ws, version, delay)
                     return "retry", exc
                 error = f"{type(exc).__name__}: {exc} (after {attempts} attempts)"
@@ -94,7 +97,7 @@ def _run(task: Task, name: str, workspace_id: str, version_id: str, job: Job) ->
             continue
         raise task.retry(
             exc=retry_exc,
-            countdown=pipeline.backoff_seconds(task.request.retries),
+            countdown=backoff_seconds(task.request.retries),
             max_retries=MAX_RETRIES,
         )
 
@@ -140,32 +143,52 @@ def embed_version_task(self: Task, workspace_id: str, version_id: str) -> str:
     return _run(self, "embed_version", workspace_id, version_id, job)
 
 
-@celery_app.task(name="maintenance.resume_stalled")
-def resume_stalled_task() -> int:
-    """Every minute: queue unfinished versions that nobody is working on (runs.md #1, #8)."""
-
-    async def main() -> list[tuple[uuid.UUID, uuid.UUID, str]]:
+def _with_sessions[T](job: Callable[[async_sessionmaker[AsyncSession]], Awaitable[T]]) -> T:
+    async def main() -> T:
         url = get_settings().app_database_url
         if url is None:
             raise RuntimeError("APP_DATABASE_URL is not set")
         engine = make_engine(url.get_secret_value(), null_pool=True)
         try:
-            return await pipeline.claim_stalled(async_sessionmaker(engine, expire_on_commit=False))
+            return await job(async_sessionmaker(engine, expire_on_commit=False))
         finally:
             await engine.dispose()
 
-    stalled = run_coroutine(main)
-    for workspace_id, version_id, task in stalled:
+    return run_coroutine(main)
+
+
+@celery_app.task(name="questions.continue_question", soft_time_limit=180, time_limit=240)
+def continue_question_task(workspace_id: str, question_id: str) -> str:
+    tools = questions.Tools(get_embedder(), get_llm(), get_reranker())
+    ids = uuid.UUID(workspace_id), uuid.UUID(question_id)
+    return _with_sessions(lambda sm: questions.continue_by_itself(sm, *ids, tools))
+
+
+@celery_app.task(name="maintenance.resume_stalled")
+def resume_stalled_task() -> int:
+    """Every minute: queue unfinished work that nobody is doing (runs.md #1, #8, #19)."""
+    versions = _with_sessions(pipeline.claim_stalled)
+    for workspace_id, version_id, task in versions:
         log.warning("continuing stalled version %s (%s)", version_id, task)
         (enqueue_embed if task == "embed" else enqueue_ingest)(workspace_id, version_id)
-    return len(stalled)
+    unfinished = _with_sessions(questions.claim_stalled)
+    for workspace_id, question_id in unfinished:
+        log.warning("continuing question %s", question_id)
+        _enqueue(continue_question_task, workspace_id, question_id)
+    return len(versions) + len(unfinished)
 
 
-def _enqueue(task: Task, workspace_id: uuid.UUID, version_id: uuid.UUID) -> None:
+@celery_app.task(name="maintenance.forget_questions")
+def forget_questions_task() -> int:
+    """Every hour, at most 500: remove what is too old to keep (runs.md #24)."""
+    return _with_sessions(questions.forget_old)
+
+
+def _enqueue(task: Task, workspace_id: uuid.UUID, subject_id: uuid.UUID) -> None:
     try:
-        task.apply_async(args=[str(workspace_id), str(version_id)])
-    except BrokerDown as exc:  # the version is saved; the check above queues it later (runs.md #8)
-        log.error("queue unavailable, version %s has to wait: %s", version_id, exc)
+        task.apply_async(args=[str(workspace_id), str(subject_id)])
+    except BrokerDown as exc:  # the work is saved; the check above queues it later (runs.md #8)
+        log.error("queue unavailable, %s has to wait: %s", subject_id, exc)
 
 
 def enqueue_ingest(workspace_id: uuid.UUID, version_id: uuid.UUID) -> None:

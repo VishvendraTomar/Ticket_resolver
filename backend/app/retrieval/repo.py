@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sqlalchemy import ColumnElement, Text, bindparam, cast, func, or_, select, text
-from sqlalchemy.dialects.postgresql import JSONB, TSQUERY
+from sqlalchemy import ColumnElement, Text, bindparam, cast, func, literal, or_, select, text
+from sqlalchemy.dialects.postgresql import JSONB, TSQUERY, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -18,7 +18,9 @@ from app.knowledge.models import (
     ChunkEmbedding,
     Document,
     DocumentVersion,
+    GlossaryTerm,
     RelationKind,
+    ScopeField,
     Section,
     SectionRef,
     VersionRelation,
@@ -139,13 +141,16 @@ async def chunks_by_id(session: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[
     return {c.id: c for c in rows}
 
 
-async def load_hits(session: AsyncSession, f: Filter, ids: Sequence[uuid.UUID]) -> Sequence[Any]:
+async def load_hits(
+    session: AsyncSession, ids: Sequence[uuid.UUID], f: Filter | None = None
+) -> Sequence[Any]:
+    """Without a filter only to show again what was already found (runs.md #23)."""
     stmt = (
         select(Chunk, Section, DocumentVersion.version_number, Document.title)
         .join(Section, Section.id == Chunk.section_id)
         .join(DocumentVersion, DocumentVersion.id == Chunk.version_id)
         .join(Document, Document.id == Chunk.document_id)
-        .where(*allowed(f), Chunk.id.in_(ids))
+        .where(Chunk.id.in_(ids), *(allowed(f) if f else []))
     )
     return (await session.execute(stmt)).all()
 
@@ -156,12 +161,35 @@ async def linked_sections(
     """One cross-reference hop. The target must pass the filter too (retrieval.md #3)."""
     applies = select(Chunk.id).where(*allowed(f), Chunk.section_id == Section.id).exists()
     stmt = (
-        select(SectionRef.from_section_id, SectionRef.target_text, Section.id, Section.text)
+        select(SectionRef.from_section_id, SectionRef.target_text, Section.id)
         .join(Section, Section.id == SectionRef.to_section_id)
         .where(SectionRef.from_section_id.in_(section_ids), applies)
         .order_by(Section.ordinal)
     )
     return (await session.execute(stmt)).all()
+
+
+async def section_texts(session: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+    rows = await session.execute(select(Section.id, Section.text).where(Section.id.in_(ids)))
+    return {i: t for i, t in rows.all()}
+
+
+async def contents_fingerprint(session: AsyncSession, f: Filter) -> str:
+    """Changes when a passage starts or stops applying (runs.md #16)."""
+    ids = func.string_agg(cast(Chunk.id, Text), aggregate_order_by(literal(",", Text), Chunk.id))
+    stmt = select(func.md5(ids))
+    return await session.scalar(stmt.where(*allowed(f))) or "nothing"
+
+
+async def scope_fields(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, list[str]]:
+    stmt = select(ScopeField).where(ScopeField.workspace_id == workspace_id)
+    return {f.key: f.allowed_values for f in await session.scalars(stmt.order_by(ScopeField.key))}
+
+
+async def glossary(session: AsyncSession, workspace_id: uuid.UUID) -> list[tuple[str, list[str]]]:
+    stmt = select(GlossaryTerm).where(GlossaryTerm.workspace_id == workspace_id)
+    rows = await session.scalars(stmt.order_by(GlossaryTerm.term))
+    return [(t.term, t.synonyms) for t in rows]
 
 
 async def overrides(

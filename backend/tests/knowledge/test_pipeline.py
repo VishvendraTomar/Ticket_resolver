@@ -107,7 +107,7 @@ async def test_final_failure_records_job_failure(
         "workers.tasks.get_embedder",
         lambda: ValidatingEmbedder(Down(), max_tokens=1800, max_attempts=2, sleep=no_sleep),
     )
-    monkeypatch.setattr("app.ingestion.pipeline.backoff_seconds", lambda attempt: 0)
+    monkeypatch.setattr("workers.tasks.backoff_seconds", lambda attempt: 0)
     doc = await upload(client, world.bob, world.ws_b)
     vid = doc["versions"][0]["id"]
     await confirm(client, world.bob, world.ws_b, vid)

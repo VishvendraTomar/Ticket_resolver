@@ -12,6 +12,20 @@ name: ticket-resolver
 
 x-db-name: &db_name ${POSTGRES_DB:-ticket_resolver}
 
+# Whatever changes an answer. The API and the worker both answer questions (ADR-0013), so they share it.
+x-answering: &answering
+  EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-fake}
+  EMBEDDINGS_LOCATION: ${EMBEDDINGS_LOCATION:-europe-west4}
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  LLM_SMALL_MODEL: ${LLM_SMALL_MODEL:-vertex_ai/gemini-3.5-flash}
+  LLM_LOCATION: ${LLM_LOCATION:-europe-west3}
+  VERTEX_PROJECT: ${VERTEX_PROJECT:-}
+  RERANKER_PROVIDER: ${RERANKER_PROVIDER:-none}
+  RERANKER_MODEL: ${RERANKER_MODEL:-gpt-5.6-luna}
+  RERANKER_TIMEOUT_SECONDS: ${RERANKER_TIMEOUT_SECONDS:-30}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  QUESTION_RETENTION_DAYS: ${QUESTION_RETENTION_DAYS:-90}
+
 services:
   postgres:
     image: pgvector/pgvector:0.8.1-pg16
@@ -64,6 +78,7 @@ services:
     build: ./backend
     # Explicit list, no env_file: the owner DATABASE_URL must never reach the app.
     environment:
+      <<: *answering
       ENVIRONMENT: ${ENVIRONMENT:-local}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ticket_resolver}
@@ -75,9 +90,6 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_DIR: /data/uploads
-      EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-fake}
-      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
-      VERTEX_PROJECT: ${VERTEX_PROJECT:-}
     volumes:
       - uploads:/data/uploads
     ports:
@@ -91,13 +103,14 @@ services:
       timeout: 3s
       retries: 20
 
-  # Ingestion worker (ADR-0007): same image as the API; Docling runs here, not in the API.
+  # Worker (ADR-0007, 0012, 0013): same image as the API; Docling runs here, not in the API.
   worker:
     profiles: [app]
     build: ./backend
-    command: ["celery", "-A", "workers.celery_app", "worker", "-Q", "ingestion,maintenance",
+    command: ["celery", "-A", "workers.celery_app", "worker", "-Q", "ingestion,resolution,maintenance",
               "-c", "2", "-B", "-s", "/tmp/celerybeat-schedule", "--loglevel", "INFO"]
     environment:
+      <<: *answering
       ENVIRONMENT: ${ENVIRONMENT:-local}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ticket_resolver}
@@ -105,12 +118,6 @@ services:
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_DIR: /data/uploads
       PARSER_PROVIDER: ${PARSER_PROVIDER:-docling}
-      EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-fake}
-      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
-      VERTEX_PROJECT: ${VERTEX_PROJECT:-}
-      EMBEDDINGS_LOCATION: ${EMBEDDINGS_LOCATION:-europe-west4}
-      LLM_SMALL_MODEL: ${LLM_SMALL_MODEL:-vertex_ai/gemini-3.5-flash}
-      LLM_LOCATION: ${LLM_LOCATION:-europe-west3}
       HF_HOME: /data/hf-cache  # Docling's models, downloaded once
     volumes:
       - uploads:/data/uploads

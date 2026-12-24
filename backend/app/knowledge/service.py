@@ -937,7 +937,7 @@ async def prepare_retry(
     version.pipeline_error = None
     version.pipeline_run_id = None
     version.pipeline_lease_until = pickup_deadline()
-    await close_interrupted(session, version.id)
+    await close_interrupted(session, version_id=version.id)
     await session.execute(
         update(JobFailure)
         .where(JobFailure.version_id == version.id, JobFailure.resolved_at.is_(None))

@@ -401,6 +401,35 @@ async def case_list_job_failures(client: AsyncClient, w: World) -> None:
     assert a == []
 
 
+async def _b_question(client: AsyncClient, w: World) -> str:
+    r = await client.post(
+        f"/v1/workspaces/{w.ws_b}/retrieve", json={"query": "leave"}, headers=w.bob.headers
+    )
+    assert r.status_code == 200, r.text
+    return str(r.json()["question_id"])
+
+
+async def case_list_questions(client: AsyncClient, w: World) -> None:
+    await _b_question(client, w)
+    await _alice_404(client, "GET", [f"/v1/workspaces/{w.ws_b}/questions"], headers=w.alice.headers)
+    a = (await client.get(f"/v1/workspaces/{w.ws_a}/questions", headers=w.alice.headers)).json()
+    assert a == []
+
+
+async def case_get_question(client: AsyncClient, w: World) -> None:
+    q = await _b_question(client, w)
+    paths = [f"/v1/workspaces/{ws}/questions/{q}" for ws in (w.ws_b, w.ws_a)]
+    assert (await client.get(paths[0], headers=w.bob.headers)).status_code == 200
+    await _alice_404(client, "GET", paths, headers=w.alice.headers)
+
+
+async def case_continue_question(client: AsyncClient, w: World) -> None:
+    q = await _b_question(client, w)
+    paths = [f"/v1/workspaces/{ws}/questions/{q}/continue" for ws in (w.ws_b, w.ws_a)]
+    assert (await client.post(paths[0], headers=w.bob.headers)).status_code == 200
+    await _alice_404(client, "POST", paths, headers=w.alice.headers)
+
+
 async def case_retrieve(client: AsyncClient, w: World) -> None:
     from tests.knowledge.helpers import publish
 
@@ -452,6 +481,12 @@ CASES: dict[tuple[str, str], Case] = {
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retry"): case_retry_version,
     ("GET", "/v1/workspaces/{workspace_id}/coverage"): case_get_coverage,
     ("POST", "/v1/workspaces/{workspace_id}/retrieve"): case_retrieve,
+    ("GET", "/v1/workspaces/{workspace_id}/questions"): case_list_questions,
+    ("GET", "/v1/workspaces/{workspace_id}/questions/{question_id}"): case_get_question,
+    (
+        "POST",
+        "/v1/workspaces/{workspace_id}/questions/{question_id}/continue",
+    ): case_continue_question,
     ("GET", "/v1/workspaces/{workspace_id}/job-failures"): case_list_job_failures,
 }
 

@@ -53,9 +53,10 @@ use the saved output. Otherwise run it. The first step without a usable result i
 ### When continuing is wrong
 Saved results can go out of date. These rules matter more than the resume itself:
 
-- **A policy was published or withdrawn during the pause.** The fingerprint for the filter includes a
-  knowledge version, raised by every publish, end, withdraw or tag change. If it changed, we search again and
-  redo everything after it. The translation is kept if the languages are the same.
+- **A policy was published or withdrawn during the pause.** The filter runs again every time. Its
+  fingerprint covers the passages that could matter to this person, so a change for another country
+  doesn't count (ADR-0013; the first design had a counter that every change had to raise). If it changed,
+  we search again and redo everything after it. The translation is kept if the languages are the same.
 - **The run continues tomorrow.** "Today" is fixed when the run starts, or the date would move.
 - **A prompt, model or setting changed.** It is part of the fingerprint, so that step runs again.
 - **Something was already sent.** Replies and handoffs carry a unique key, so continuing can't send
@@ -173,7 +174,7 @@ the search before the country filter. Drawn with React Flow (a new dependency), 
 | Step | What | You can see |
 |---|---|---|
 | 1 ✓ | Logbook for the document line; fixes the stuck documents; embeddings saved batch by batch | Kill it midway and it continues |
-| 2 | Logbook for the question line as it is today; a clear "paused" instead of a 500; continue | Same for questions |
+| 2 ✓ | Logbook for the question line as it is today; a clear "paused" instead of a 500; continue | Same for questions |
 | 3 | Live map and passage counts | The n8n-like screen |
 | 4 | Break switches, and the golden set (already planned) with "where did the clause disappear?" | A table of what breaks where |
 | 5 | Back to the plan: stored profiles, rest of M3, then M4 with answers, checks and handoff in the same logbook | New boxes on the map |
@@ -183,5 +184,5 @@ the search before the country filter. Drawn with React Flow (a new dependency), 
 from its first day. The cost: answers come later.
 
 ## Open questions for the owner
-- How long do we keep the text of questions? Suggested: 90 days, adjustable per workspace.
-- Who may continue a failed run? Suggested: editors for documents, agents for questions.
+- How long do we keep the text of questions? Built with 90 days for everyone; per workspace if needed.
+- Who may continue a failed run? Built: editors for documents, any member for questions.

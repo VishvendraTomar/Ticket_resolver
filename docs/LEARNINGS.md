@@ -152,9 +152,27 @@ identical as text, so similarity can't separate them.
      "Continue".
 - **Lesson:** to test a crash, crash it. Don't write by hand the state you think a crash leaves.
 
+### 9. Continuing a question: when is a saved result still true? (2026-12-25, ADR-0013)
+- **Problem:** an outage halfway gave a bare error and lost the question.
+- **Options for "has the knowledge changed?":** a time limit (wrong both ways); a counter raised by every
+  publish, end, withdraw and tag change (our own design); a hash of the passages that apply to this person.
+- **Chose:** the hash. A counter is wrong the day someone adds a new kind of change and forgets it. It
+  also throws away a German result because of a French policy. Running the filter again costs milliseconds.
+- **Chose:** an outage is an error (503), not a result with an empty list. "We couldn't look" and
+  "no policy covers this" must never look the same.
+- **Testing showed:**
+  1. We put ten bugs back; nine were caught. The tenth removed end dates from the hash and nothing
+     failed. The date was useless there: if the rule still applies, the same passages are found. We
+     deleted the code instead of writing a test for it.
+  2. Our own error messages were missing in the tests: running migrations switched off the app's loggers.
+     A plain SQL mistake took four steps to find.
+  3. No test noticed that in Docker the judge was never switched on: `compose.yaml` didn't pass its
+     settings on. Now the worker also answers questions, so the same question could get two different
+     answers. Both containers now share one block, and a test compares them.
+- **Lesson:** a bug you put back that no test notices means a missing test *or* useless code. And once two
+  programs do the same work, their settings must come from one place.
+
 ## Known problems, worst first
-0. A question that fails halfway isn't stored: the person gets a bare error and starts again
-   (entry 8). Step 2 of RECOVERY.md.
 1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
    Splits also have to be repeated for each new version.
 2. The caller must send the right facts about the person every time. There are no stored profiles

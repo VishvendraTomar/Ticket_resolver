@@ -9,7 +9,7 @@ import hashlib
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,22 +20,42 @@ def fingerprint(*parts: object) -> str:
     return hashlib.sha256("\x1f".join(str(p) for p in parts).encode()).hexdigest()
 
 
+def _of(version_id: uuid.UUID | None, question_id: uuid.UUID | None) -> ColumnElement[bool]:
+    if version_id is not None:
+        return Run.version_id == version_id
+    return Run.question_id == question_id
+
+
 async def open_run(
-    session: AsyncSession, workspace_id: uuid.UUID, version_id: uuid.UUID
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    *,
+    version_id: uuid.UUID | None = None,
+    question_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
-    """This version's run. Whatever is still "running" in it belonged to a worker that stopped."""
+    """The subject's run. Whatever is still "running" in it belonged to a worker that stopped."""
     await session.execute(
         insert(Run)
-        .values(id=uuid.uuid4(), workspace_id=workspace_id, version_id=version_id)
-        .on_conflict_do_nothing(index_elements=[Run.version_id])
+        .values(
+            id=uuid.uuid4(),
+            workspace_id=workspace_id,
+            version_id=version_id,
+            question_id=question_id,
+        )
+        .on_conflict_do_nothing()
     )
-    await close_interrupted(session, version_id)
-    return (await session.scalars(select(Run.id).where(Run.version_id == version_id))).one()
+    await close_interrupted(session, version_id=version_id, question_id=question_id)
+    return (await session.scalars(select(Run.id).where(_of(version_id, question_id)))).one()
 
 
-async def close_interrupted(session: AsyncSession, version_id: uuid.UUID) -> None:
-    """Call only when no worker holds the version any more."""
-    run = select(Run.id).where(Run.version_id == version_id).scalar_subquery()
+async def close_interrupted(
+    session: AsyncSession,
+    *,
+    version_id: uuid.UUID | None = None,
+    question_id: uuid.UUID | None = None,
+) -> None:
+    """Call only when no worker holds the subject any more."""
+    run = select(Run.id).where(_of(version_id, question_id)).scalar_subquery()
     await session.execute(
         update(RunStep)
         .where(RunStep.run_id == run, RunStep.status == StepStatus.RUNNING)
@@ -139,12 +159,32 @@ async def drop_outputs(session: AsyncSession, run_id: uuid.UUID) -> None:
     )
 
 
-async def list_steps(session: AsyncSession, version_id: uuid.UUID) -> list[RunStep]:
+async def drop_outputs_of(session: AsyncSession, question_id: uuid.UUID) -> None:
+    run = await session.scalar(select(Run.id).where(Run.question_id == question_id))
+    if run is not None:
+        await drop_outputs(session, run)
+
+
+async def last_output(session: AsyncSession, step: str, *, question_id: uuid.UUID) -> Any | None:
+    stmt = (
+        select(RunStep.output)
+        .join(Run, Run.id == RunStep.run_id)
+        .where(Run.question_id == question_id, RunStep.step == step)
+    )
+    return await session.scalar(stmt.order_by(RunStep.attempt.desc()).limit(1))
+
+
+async def list_steps(
+    session: AsyncSession,
+    *,
+    version_id: uuid.UUID | None = None,
+    question_id: uuid.UUID | None = None,
+) -> list[RunStep]:
     """Oldest first."""
     stmt = (
         select(RunStep)
         .join(Run, Run.id == RunStep.run_id)
-        .where(Run.version_id == version_id)
+        .where(_of(version_id, question_id))
         .order_by(RunStep.started_at, RunStep.attempt)
     )
     return list(await session.scalars(stmt))

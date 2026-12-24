@@ -34,7 +34,6 @@ from app.knowledge.schemas import (
     SectionOut,
     SectionRefOut,
     SplitIn,
-    StepOut,
     TagConfirm,
     TopicCreate,
     TopicOut,
@@ -46,6 +45,7 @@ from app.knowledge.schemas import (
 from app.knowledge.splitting import place_labels, split_section
 from app.knowledge.uploads import check_size
 from app.providers.storage import get_storage
+from app.runs.schemas import StepOut
 from app.runs.service import list_steps
 from app.tenancy.deps import Access, SessionDep
 from workers.tasks import enqueue_embed, enqueue_ingest
@@ -246,7 +246,7 @@ async def get_version_steps(
 ) -> list[StepOut]:
     """Every attempt at every processing step, oldest first (RECOVERY.md)."""
     version = await service.get_version(session, access, version_id)
-    return [StepOut.model_validate(s) for s in await list_steps(session, version.id)]
+    return [StepOut.model_validate(s) for s in await list_steps(session, version_id=version.id)]
 
 
 @router.get("/versions/{version_id}/sections", response_model=list[SectionOut], tags=[WS])

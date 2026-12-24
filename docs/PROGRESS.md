@@ -256,10 +256,15 @@ instructions. Each is easy to change.
 It comes before the rest of M3 and moves parts of M4 and M6 forward.
 - **Step 1, documents: done.** `app/runs`, migration `0004_runs`, ADR-0012, failure-modes/runs.md. Fixes
   documents that stayed stuck after a crash or a dropped connection.
-- **Step 2, questions: next.** Store each question's steps, continue them, and answer "paused" instead of
-  a bare 500. Then the live map (3) and breaking it on purpose with the golden set (4).
+- **Step 2, questions: done (2026-12-25).** `app/questions`, migration `0005_questions`, ADR-0013. An
+  outage answers 503 `paused` instead of a bare 500, and the question continues at the step that stopped,
+  by itself or with `/questions/{id}/continue`. Tried with real processes: the API was killed during the
+  search, and the worker finished the question.
+- **Step 3, the live map: next**, after the owner's go-ahead. Then breaking it on purpose with the golden set (4).
+- Not run yet: the Docker images. CI builds them only for `main` and pull requests, and this
+  branch has no pull request.
 
-The worker now needs `-B` (see CLAUDE.md), or stopped documents wait for the button.
+The worker now needs `-B` and the queue `resolution` (see CLAUDE.md), or stopped work waits for the button.
 
 Then, as before: requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the golden set, then the rest of query understanding. Open questions for the owner:
 - Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.

@@ -28,12 +28,14 @@ class ErrorKind(StrEnum):
 
 
 class Run(UUIDPk, CreatedAt, Base):
-    """One trip along the document line."""
+    """One trip along the document line or the question line."""
 
     __tablename__ = "runs"
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"))
-    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("document_versions.id"))
+    # Exactly one of the two.
+    version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document_versions.id"))
+    question_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("questions.id"))
 
 
 class RunStep(UUIDPk, Base):
