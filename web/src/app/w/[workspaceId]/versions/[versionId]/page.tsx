@@ -15,6 +15,7 @@ import {
 } from "@/components/knowledge";
 import { MixedPlaces } from "@/components/split-section";
 import { ErrorCard, Loading } from "@/components/status";
+import { StopVersion } from "@/components/stop-version";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import {
   type UncheckedPlace,
   type VersionDetail,
 } from "@/lib/api";
+import { period } from "@/lib/dates";
 import { useApi, useQuery } from "@/lib/hooks";
 import { canEditKnowledge } from "@/lib/roles";
 import { usePolling } from "@/lib/use-polling";
@@ -334,7 +336,7 @@ function TagForm({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="tag-from">Valid from</Label>
+              <Label htmlFor="tag-from">Applies from</Label>
               <Input
                 id="tag-from"
                 type="date"
@@ -344,7 +346,7 @@ function TagForm({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="tag-to">Valid until (optional)</Label>
+              <Label htmlFor="tag-to">First day it no longer applies (optional)</Label>
               <Input
                 id="tag-to"
                 type="date"
@@ -455,7 +457,7 @@ function PublishPanel({ version, onDone }: { version: VersionDetail; onDone: () 
         <CardTitle>Publish</CardTitle>
         <CardDescription>
           Applies to {version.jurisdiction_code} from {version.effective_from}
-          {version.effective_to ? ` until ${version.effective_to}` : ""}. An open-ended earlier
+          {version.effective_to ? `, stops on ${version.effective_to}` : ""}. An open-ended earlier
           version of this document is closed on that date.
         </CardDescription>
       </CardHeader>
@@ -586,7 +588,7 @@ export default function VersionPage() {
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Version {v.version_number}</h1>
-          <VersionStatusBadge status={v.status} />
+          <VersionStatusBadge version={v} />
           <PipelineBadge status={v.pipeline_status} />
         </div>
         <p className="text-sm text-muted-foreground">
@@ -594,7 +596,7 @@ export default function VersionPage() {
           {v.jurisdiction_code
             ? ` · ${jurisdictionLabel(v.jurisdiction_code, jurisdictions.data)}`
             : ""}
-          {v.effective_from ? ` · valid ${v.effective_from} → ${v.effective_to ?? "open"}` : ""}
+          {v.effective_from ? ` · ${period(v)}` : ""}
         </p>
       </div>
 
@@ -628,14 +630,7 @@ export default function VersionPage() {
         <PublishPanel version={v} onDone={version.reload} />
       )}
       {editor && v.status === "published" && (
-        <div>
-          <Button
-            variant="outline"
-            onClick={() => action(() => api.retire(workspace.id, v.id), "Retired")}
-          >
-            Retire this version
-          </Button>
-        </div>
+        <StopVersion key={v.id} version={v} onDone={version.reload} />
       )}
 
       {!sections.data ? (

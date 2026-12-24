@@ -291,8 +291,17 @@ export function createApi({ baseUrl, getToken, onUnauthorized, fetchImpl }: Opti
         `${ws(id)}/versions/${encodeURIComponent(versionId)}/publish`,
         { acknowledge_conflicts: acknowledgeConflicts, acknowledge_places: acknowledgePlaces },
       ),
-    retire: (id: string, versionId: string) =>
-      request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/retire`),
+    /** `firstDayWithout`: the first day the version no longer applies; null removes the end. */
+    endVersion: (id: string, versionId: string, firstDayWithout: string | null) =>
+      request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/end`, {
+        effective_to: firstDayWithout,
+      }),
+    withdrawVersion: (id: string, versionId: string, reason: string) =>
+      request<{ version: VersionDetail; reopened: VersionSummary[] }>(
+        "POST",
+        `${ws(id)}/versions/${encodeURIComponent(versionId)}/withdraw`,
+        { reason },
+      ),
     retry: (id: string, versionId: string) =>
       request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/retry`),
     coverage: (id: string) => request<Coverage>("GET", `${ws(id)}/coverage`),

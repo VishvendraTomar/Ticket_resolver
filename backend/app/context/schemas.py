@@ -7,13 +7,15 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from app.core.schemas import RequestBody
+
 
 class ContextSource(StrEnum):
     REQUEST = "request"  # given explicitly by the caller
     DEFAULT = "default"  # nobody told us; a documented default
 
 
-class RequesterIn(BaseModel):
+class RequesterIn(RequestBody):
     """Everything is optional: what's missing is reported, never guessed."""
 
     country: str | None = Field(default=None, max_length=16, examples=["DE"])

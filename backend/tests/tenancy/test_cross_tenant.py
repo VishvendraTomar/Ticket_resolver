@@ -333,21 +333,30 @@ async def case_publish_version(client: AsyncClient, w: World) -> None:
     assert (await _b_get(client, w, f"/versions/{v}"))["status"] == "draft"  # type: ignore[index]
 
 
-async def case_retire_version(client: AsyncClient, w: World) -> None:
+async def _alice_cannot_stop(
+    client: AsyncClient, w: World, action: str, body: dict[str, str]
+) -> None:
     from tests.knowledge.helpers import publish
 
     v = await _b_ready(client, w)
     await publish(client, w.bob, w.ws_b, v, ack=True)
+    before = await _b_get(client, w, f"/versions/{v}")
     await _alice_404(
         client,
         "POST",
-        [
-            f"/v1/workspaces/{w.ws_b}/versions/{v}/retire",
-            f"/v1/workspaces/{w.ws_a}/versions/{v}/retire",
-        ],
+        [f"/v1/workspaces/{ws}/versions/{v}/{action}" for ws in (w.ws_b, w.ws_a)],
+        json=body,
         headers=w.alice.headers,
     )
-    assert (await _b_get(client, w, f"/versions/{v}"))["status"] == "published"  # type: ignore[index]
+    assert await _b_get(client, w, f"/versions/{v}") == before
+
+
+async def case_end_version(client: AsyncClient, w: World) -> None:
+    await _alice_cannot_stop(client, w, "end", {"effective_to": "2027-01-01"})
+
+
+async def case_withdraw_version(client: AsyncClient, w: World) -> None:
+    await _alice_cannot_stop(client, w, "withdraw", {"reason": "Not mine"})
 
 
 async def case_retry_version(client: AsyncClient, w: World) -> None:
@@ -423,7 +432,11 @@ CASES: dict[tuple[str, str], Case] = {
     ): case_split_section,
     ("PUT", "/v1/workspaces/{workspace_id}/versions/{version_id}/tags"): case_confirm_tags,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/publish"): case_publish_version,
-    ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retire"): case_retire_version,
+    ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/end"): case_end_version,
+    (
+        "POST",
+        "/v1/workspaces/{workspace_id}/versions/{version_id}/withdraw",
+    ): case_withdraw_version,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retry"): case_retry_version,
     ("GET", "/v1/workspaces/{workspace_id}/coverage"): case_get_coverage,
     ("POST", "/v1/workspaces/{workspace_id}/retrieve"): case_retrieve,

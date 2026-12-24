@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pytest
 from httpx import AsyncClient
 
@@ -28,3 +30,20 @@ async def test_coverage_counts_published_only(client: AsyncClient, world: World)
     # Rows: every jurisdiction in use (drafts too, so gaps show) and their ancestors.
     assert codes == ["GLOBAL", "EU", "DE", "FR"]
     assert len(body["topics"]) == 10
+
+
+async def test_coverage_ignores_policies_not_in_force_today(
+    client: AsyncClient, world: World
+) -> None:
+    """A policy that ended, or hasn't started, would make a gap look covered."""
+    today = date.today()
+    past = {"effective_from": today - timedelta(60), "effective_to": today - timedelta(30)}
+    await published_version(client, world.bob, world.ws_b, jurisdiction="ES", **past)
+    later = today + timedelta(30)
+    await published_version(client, world.bob, world.ws_b, jurisdiction="IT", effective_from=later)
+    body = (
+        await client.get(f"/v1/workspaces/{world.ws_b}/coverage", headers=world.bob.headers)
+    ).json()
+    assert body["cells"] == []
+    # The rows stay, so the gap is visible.
+    assert {"ES", "IT"} <= {j["code"] for j in body["jurisdictions"]}

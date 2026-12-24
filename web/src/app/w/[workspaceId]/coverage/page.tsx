@@ -20,13 +20,14 @@ export default function CoveragePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Coverage</h1>
         <p className="text-sm text-muted-foreground">
-          Published sections per jurisdiction and topic, from confirmed tags. Empty cells are
+          Sections that apply today per jurisdiction and topic, from confirmed tags. Empty cells are
           gaps: tickets on that topic for that place can only be answered from a broader
-          (e.g. global) policy, or not at all. Drafts don&apos;t count.
+          (e.g. global) policy, or not at all. Drafts and policies that
+          ended or haven&apos;t started don&apos;t count.
         </p>
       </div>
       {cells.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nothing is published yet.</p>
+        <p className="text-sm text-muted-foreground">No published policy applies today.</p>
       )}
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full border-collapse text-sm">

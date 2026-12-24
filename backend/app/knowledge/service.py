@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import and_, delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -34,7 +34,7 @@ from app.knowledge.models import (
     VersionRelation,
     VersionStatus,
 )
-from app.knowledge.schemas import PublishIn, TagConfirm
+from app.knowledge.schemas import EndIn, PublishIn, TagConfirm
 from app.knowledge.splitting import place_labels
 from app.knowledge.uploads import detect_mime, sha256, storage_key
 from app.providers.storage.base import Storage
@@ -670,7 +670,12 @@ async def _previous_relations(
             DocumentVersion.id != version.id,
             DocumentVersion.published_at.is_not(None),
         )
-        .order_by(same_rule.desc(), DocumentVersion.published_at.desc())
+        .order_by(
+            same_rule.desc(),
+            # A withdrawn version's relations may be part of the mistake; last resort only.
+            (DocumentVersion.status == VersionStatus.PUBLISHED).desc(),
+            DocumentVersion.published_at.desc(),
+        )
         .limit(1)
     )
     target = aliased(DocumentVersion)
@@ -775,6 +780,7 @@ async def publish(
     ).all()
     for old in previous:
         old.effective_to = version.effective_from
+        old.closed_by_version_id = version.id
         await session.flush()
         await sync_chunks(session, old)
         await record_audit(
@@ -818,14 +824,60 @@ async def publish(
     return version, candidates
 
 
-async def retire(
-    session: AsyncSession, access: WorkspaceAccess, version_id: uuid.UUID
+async def _published(
+    session: AsyncSession, access: WorkspaceAccess, version_id: uuid.UUID, action: str
 ) -> DocumentVersion:
     require_editor(access)
     version = await get_version(session, access, version_id, for_update=True)
     if version.status is not VersionStatus.PUBLISHED:
-        raise Conflict("Only published versions can be retired")
+        raise Conflict(f"Only published versions can be {action} (this one is {version.status})")
     require_jurisdictions(access, await load_tree(session), [version.jurisdiction_code])
+    return version
+
+
+async def end(
+    session: AsyncSession, access: WorkspaceAccess, version_id: uuid.UUID, body: EndIn
+) -> DocumentVersion:
+    """The policy stops applying on a date. Questions about earlier dates still find it (#18)."""
+    version = await _published(session, access, version_id, "ended")
+    before = version.effective_to
+    if (
+        body.effective_to is not None
+        and version.effective_from is not None
+        and body.effective_to <= version.effective_from
+    ):
+        raise Unprocessable(
+            f"It applies from {version.effective_from}, so it must end later than that. If it "
+            "should never have applied, withdraw it instead."
+        )
+    version.effective_to = body.effective_to
+    version.closed_by_version_id = None  # from now on it's the editor's date
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        raise Conflict("On those dates another version of this document already applies") from exc
+    await sync_chunks(session, version)
+    await record_audit(
+        session,
+        access.workspace_id,
+        access.user.id,
+        "version.end_changed",
+        "document_version",
+        version.id,
+        {"from": before, "to": body.effective_to},
+    )
+    return version
+
+
+async def withdraw(
+    session: AsyncSession, access: WorkspaceAccess, version_id: uuid.UUID, reason: str
+) -> tuple[DocumentVersion, list[DocumentVersion]]:
+    """Published by mistake: never used again, for any date. Returns (version, reopened ones).
+
+    Versions it had closed take over exactly the dates it leaves, so nobody is left without a
+    rule and nothing can overlap (#19).
+    """
+    version = await _published(session, access, version_id, "withdrawn")
     version.status = VersionStatus.RETIRED
     await session.flush()
     await sync_chunks(session, version)
@@ -833,12 +885,36 @@ async def retire(
         session,
         access.workspace_id,
         access.user.id,
-        "version.retired",
+        "version.withdrawn",
         "document_version",
         version.id,
-        {},
+        {"reason": reason},
     )
-    return version
+    reopened = list(
+        await session.scalars(
+            select(DocumentVersion)
+            .where(
+                DocumentVersion.closed_by_version_id == version.id,
+                DocumentVersion.status == VersionStatus.PUBLISHED,
+            )
+            .with_for_update()
+        )
+    )
+    for old in reopened:
+        old.effective_to = version.effective_to
+        old.closed_by_version_id = version.closed_by_version_id
+        await session.flush()
+        await sync_chunks(session, old)
+        await record_audit(
+            session,
+            access.workspace_id,
+            access.user.id,
+            "version.reopened",
+            "document_version",
+            old.id,
+            {"effective_to": old.effective_to, "withdrawn_version_id": version.id},
+        )
+    return version, reopened
 
 
 async def prepare_retry(
@@ -878,7 +954,8 @@ async def prepare_retry(
 async def coverage(
     session: AsyncSession, access: WorkspaceAccess
 ) -> tuple[list[Jurisdiction], list[Topic], list[tuple[str, uuid.UUID | None, int, int]]]:
-    """Published sections per jurisdiction and topic, from confirmed tags (ingestion.md #15)."""
+    """Sections in force today per jurisdiction and topic (ingestion.md #15, #21)."""
+    today = datetime.now(UTC).date()
     code = func.coalesce(Section.jurisdiction_code, DocumentVersion.jurisdiction_code)
     topic = func.coalesce(Section.topic_id, DocumentVersion.topic_id)
     rows = (
@@ -893,6 +970,11 @@ async def coverage(
             .where(
                 DocumentVersion.workspace_id == access.workspace_id,
                 DocumentVersion.status == VersionStatus.PUBLISHED,
+                DocumentVersion.effective_from <= today,
+                or_(
+                    DocumentVersion.effective_to.is_(None),
+                    DocumentVersion.effective_to > today,
+                ),
             )
             .group_by(code, topic)
         )

@@ -54,7 +54,7 @@ app/
   core/        settings, async engine + RLS context, JSON logging, errors, token estimate
   tenancy/     workspaces, users, memberships, roles, the workspace-access dependency
   knowledge/   jurisdictions, topics, scope fields, glossary, documents, versions,
-               publish/retire, coverage, uploads
+               publish/end/withdraw, coverage, uploads
   ingestion/   pipeline, sectioning, chunking, cross-references, context headers, tagging
   providers/   auth, storage, parser, embeddings, llm: each has base.py (Protocol),
                fake.py, and a vendor implementation
@@ -128,7 +128,7 @@ sequenceDiagram
 |------------|-----|
 | Manage members | owner, admin (only an owner grants or touches the owner role; the last owner can't leave or be demoted) |
 | Topics, scope fields | owner, admin |
-| Documents, versions, tags, publish, retire, retry, glossary, job failures | owner, admin, policy_editor |
+| Documents, versions, tags, publish, end, withdraw, retry, glossary, job failures | owner, admin, policy_editor |
 | Restricted policy editor | limited to `memberships.jurisdiction_codes` (and their descendants) |
 | Read the knowledge base and coverage | every member |
 
@@ -157,7 +157,7 @@ flowchart LR
 
 - **Two status fields on a version:**
   - `pipeline_status`: queued → parsing → tagging → awaiting_review → embedding → ready, or failed;
-  - `status`: draft → published → retired.
+  - `status`: draft → published → retired (withdrawn). A policy that ended stays published, with an end date (ADR-0011).
 - **Jobs** are idempotent and keyed by version id. A job claims a lease
   (`pipeline_run_id`, `pipeline_lease_until`), does slow work outside any
   transaction, and writes only if it still holds the lease. Retries use
@@ -244,7 +244,7 @@ set; otherwise it shows a development sign-in with a yellow banner.
 | `/w/[workspaceId]/members` | Members: add, change role, remove |
 | `/w/[workspaceId]/documents` | Documents list and upload |
 | `/w/[workspaceId]/documents/[documentId]` | Document versions, add version |
-| `/w/[workspaceId]/versions/[versionId]` | Parse report, sections, tag form, overrides, publish / retire / retry |
+| `/w/[workspaceId]/versions/[versionId]` | Parse report, sections, tag form, overrides, publish / end / withdraw / retry |
 | `/w/[workspaceId]/coverage` | Coverage map (jurisdiction × topic) |
 
 ## 8. Seed data and demos

@@ -44,7 +44,7 @@ async def _publish(kb: KB, title: str, parts: list[dict[str, Any]] | None) -> No
 
 
 async def _seen_from(kb: KB, country: str) -> str:  # noqa: F811
-    result = await kb.ask("notice period", country=country, date="2026-08-01")
+    result = await kb.ask("notice period", country=country, event_date="2026-08-01")
     return " ".join(h["text"] for h in result["hits"])
 
 

@@ -72,7 +72,7 @@ async def test_new_version_closes_previous(client: AsyncClient, world: World) ->
     assert (await get_version(client, world.bob, world.ws_b, v3))["status"] == "draft"
 
 
-async def test_chunk_fields_follow_publish_and_retire(
+async def test_chunk_fields_follow_publish_and_withdraw(
     client: AsyncClient, world: World, app_engine: AsyncEngine
 ) -> None:
     _, vid = await published_version(client, world.bob, world.ws_b, jurisdiction="FR")
@@ -81,7 +81,9 @@ async def test_chunk_fields_follow_publish_and_retire(
     )
     assert await rows(app_engine, world.ws_b, sql, v=vid) == [("published", "FR")]
     r = await client.post(
-        f"/v1/workspaces/{world.ws_b}/versions/{vid}/retire", headers=world.bob.headers
+        f"/v1/workspaces/{world.ws_b}/versions/{vid}/withdraw",
+        json={"reason": "Wrong file"},
+        headers=world.bob.headers,
     )
     assert r.status_code == 200
     assert await rows(app_engine, world.ws_b, sql, v=vid) == [("retired", "FR")]
@@ -126,10 +128,13 @@ async def test_restricted_policy_editor(client: AsyncClient, world: World) -> No
     await publish(client, erin, world.ws_b, vid, ack=True)
 
     _, french = await published_version(client, world.bob, world.ws_b, jurisdiction="FR")
-    r = await client.post(
-        f"/v1/workspaces/{world.ws_b}/versions/{french}/retire", headers=erin.headers
-    )
-    assert r.status_code == 403
+    for action, body in (("end", {"effective_to": None}), ("withdraw", {"reason": "Not mine"})):
+        r = await client.post(
+            f"/v1/workspaces/{world.ws_b}/versions/{french}/{action}",
+            json=body,
+            headers=erin.headers,
+        )
+        assert r.status_code == 403
 
 
 async def test_section_tags_override_version_defaults(

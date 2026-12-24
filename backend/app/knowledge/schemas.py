@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.core.schemas import RequestBody
 from app.ingestion.places import Where
 from app.knowledge.models import JurisdictionLevel, PipelineStatus, VersionStatus
 
@@ -32,7 +33,7 @@ class TopicOut(BaseModel):
     description: str | None
 
 
-class TopicCreate(BaseModel):
+class TopicCreate(RequestBody):
     key: str = Field(pattern=KEY_PATTERN, max_length=50)
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=1000)
@@ -47,7 +48,7 @@ class ScopeFieldOut(BaseModel):
     allowed_values: list[str]
 
 
-class ScopeFieldCreate(BaseModel):
+class ScopeFieldCreate(RequestBody):
     key: str = Field(pattern=KEY_PATTERN, max_length=50)
     name: str = Field(min_length=1, max_length=100)
     allowed_values: list[str] = Field(min_length=1, max_length=100)
@@ -62,7 +63,7 @@ class GlossaryTermOut(BaseModel):
     language: str | None
 
 
-class GlossaryTermCreate(BaseModel):
+class GlossaryTermCreate(RequestBody):
     term: str = Field(min_length=1, max_length=200)
     synonyms: list[str] = Field(default_factory=list, max_length=50)
     language: str | None = Field(default=None, max_length=16)
@@ -154,18 +155,18 @@ class SectionOut(BaseModel):
     other_places: list[PlaceLabelOut]
 
 
-class SplitPart(BaseModel):
+class SplitPart(RequestBody):
     jurisdiction_code: str | None  # null = everyone the document applies to
     units: list[int] = Field(min_length=1, max_length=5000)
 
 
-class SplitIn(BaseModel):
+class SplitIn(RequestBody):
     """One part per place. A piece may go to several parts; none may be left out."""
 
     parts: list[SplitPart] = Field(min_length=2, max_length=300)
 
 
-class SectionTagIn(BaseModel):
+class SectionTagIn(RequestBody):
     section_id: uuid.UUID
     # null = inherit the version's value
     jurisdiction_code: str | None = None
@@ -173,7 +174,7 @@ class SectionTagIn(BaseModel):
     topic_id: uuid.UUID | None = None
 
 
-class TagConfirm(BaseModel):
+class TagConfirm(RequestBody):
     """The editor's confirmed tags (suggestions are never applied without this)."""
 
     jurisdiction_code: str
@@ -184,13 +185,28 @@ class TagConfirm(BaseModel):
     sections: list[SectionTagIn] = Field(default_factory=list, max_length=5000)
 
 
-class PublishIn(BaseModel):
+class PublishIn(RequestBody):
     acknowledge_conflicts: bool = False
     # Sections that name other places and were checked by the editor, one by one.
     acknowledge_places: list[uuid.UUID] = Field(default_factory=list, max_length=5000)
     # Omitted: keep what the document's previous version declared. []: none (ADR-0009).
     supersedes: list[uuid.UUID] | None = Field(default=None, max_length=50)
     supplements: list[uuid.UUID] | None = Field(default=None, max_length=50)
+
+
+class EndIn(RequestBody):
+    # The first day it no longer applies. null = no end date.
+    effective_to: date | None
+
+
+class WithdrawIn(RequestBody):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+
+
+class WithdrawOut(BaseModel):
+    version: VersionDetail
+    # Earlier versions that apply again on the dates this one leaves.
+    reopened: list[VersionSummary]
 
 
 class CoverageCell(BaseModel):

@@ -7,6 +7,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.core.schemas import RequestBody
 from app.tenancy.roles import Role
 
 
@@ -18,7 +19,7 @@ class UserOut(BaseModel):
     name: str | None
 
 
-class WorkspaceCreate(BaseModel):
+class WorkspaceCreate(RequestBody):
     name: str = Field(min_length=1, max_length=200)
 
 
@@ -55,7 +56,7 @@ class MemberAdd(BaseModel):
     role: Role
 
 
-class MemberUpdate(BaseModel):
+class MemberUpdate(RequestBody):
     """Send `role`, `jurisdiction_codes`, or both. `jurisdiction_codes: null` clears them."""
 
     role: Role | None = None

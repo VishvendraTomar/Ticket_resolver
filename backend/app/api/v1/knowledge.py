@@ -21,6 +21,7 @@ from app.knowledge.schemas import (
     CoverageOut,
     DocumentDetail,
     DocumentOut,
+    EndIn,
     GlossaryTermCreate,
     GlossaryTermOut,
     JobFailureOut,
@@ -38,6 +39,8 @@ from app.knowledge.schemas import (
     TopicOut,
     VersionDetail,
     VersionSummary,
+    WithdrawIn,
+    WithdrawOut,
 )
 from app.knowledge.splitting import place_labels, split_section
 from app.knowledge.uploads import check_size
@@ -312,12 +315,24 @@ async def publish_version(
     return out
 
 
-@router.post("/versions/{version_id}/retire", response_model=VersionDetail, tags=[WS])
-async def retire_version(
-    version_id: uuid.UUID, session: SessionDep, access: Access
+@router.post("/versions/{version_id}/end", response_model=VersionDetail, tags=[WS])
+async def end_version(
+    version_id: uuid.UUID, body: EndIn, session: SessionDep, access: Access
 ) -> VersionDetail:
-    version = await service.retire(session, access, version_id)
+    version = await service.end(session, access, version_id, body)
     out = await _detail(session, version)
+    await session.commit()
+    return out
+
+
+@router.post("/versions/{version_id}/withdraw", response_model=WithdrawOut, tags=[WS])
+async def withdraw_version(
+    version_id: uuid.UUID, body: WithdrawIn, session: SessionDep, access: Access
+) -> WithdrawOut:
+    version, reopened = await service.withdraw(session, access, version_id, body.reason)
+    out = WithdrawOut(
+        version=await _detail(session, version), reopened=[_summary(v) for v in reopened]
+    )
     await session.commit()
     return out
 

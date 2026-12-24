@@ -127,7 +127,12 @@ class DocumentVersion(UUIDPk, CreatedAt, Base):
     scope: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
     topic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("topics.id"))
     effective_from: Mapped[date | None] = mapped_column(Date)
+    # The first day it no longer applies (exclusive).
     effective_to: Mapped[date | None] = mapped_column(Date)
+    # Set when publishing a newer version ended this one; NULL when an editor chose the date.
+    closed_by_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("document_versions.id")
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))

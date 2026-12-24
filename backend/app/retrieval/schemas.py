@@ -9,10 +9,11 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 from app.context.schemas import RequesterContext, RequesterIn
+from app.core.schemas import RequestBody
 from app.knowledge.models import JurisdictionLevel
 
 
-class RetrieveIn(BaseModel):
+class RetrieveIn(RequestBody):
     query: str = Field(min_length=1, max_length=2000, pattern=r"\S")
     requester: RequesterIn = Field(default_factory=RequesterIn)
     limit: int = Field(default=8, ge=1, le=20)

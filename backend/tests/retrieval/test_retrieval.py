@@ -151,6 +151,13 @@ async def test_event_date_picks_the_version(kb: KB) -> None:
     assert ["28 days" in h["text"] for h in july["hits"]] == [True]
 
 
+async def test_misspelled_facts_are_refused(kb: KB) -> None:
+    """Dropped silently, each of these gives a confident answer for someone else."""
+    for wrong in ({"date": "2026-03-01"}, {"worker_type": "contractor"}, {"Country": "FR"}):
+        error = await kb.ask("annual leave", expect=422, country="DE", **wrong)
+        assert next(iter(wrong)) in str(error)
+
+
 async def test_no_evidence_when_nothing_applies(kb: KB) -> None:
     await kb.add("Germany", leave(30), "DE")
     r = await kb.ask("annual leave days", country="FR")

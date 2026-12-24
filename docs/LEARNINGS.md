@@ -110,10 +110,31 @@ identical as text, so similarity can't separate them.
   too, because people stop reading them. Use the feature yourself; tests check only what you
   thought of.
 
+### 7. "Latest" is the wrong goal: we need the rule for that day (2026-12-25, ADR-0011)
+- **Problem:** retiring a policy hid it from questions about the time when it applied.
+- **Assumed:** a policy is either in use or not. In fact there are three cases: the rule changed, the
+  rule ended, or it should never have been published.
+- **Options for old chunks:** delete them; overwrite them; rank new ones higher; keep them and filter
+  by date.
+- **Chose:** keep and filter. Old text costs a little storage, never reaches the search for today,
+  and lets us answer about March in August. "Withdraw" exists for mistakes only.
+- **Testing showed, step by step:**
+  1. Reading the code before building: publishing version 2 ends version 1. Withdrawing version 2
+     left version 1 ended, so nobody had a rule. We now store which version closed which.
+  2. The coverage map counted ended policies, so a gap looked covered.
+  3. "Valid until" on the form meant "first day without it". Someone typing 31 December lost that
+     day. Same number, two meanings.
+  4. Our own tests sent `date` instead of `event_date`. The API ignored it and answered for today.
+     A misplaced `worker_type` was ignored too. Unknown fields are now refused.
+- **Lessons:** undo is a feature with its own failures: ask what the first action changed elsewhere.
+  Silence is the worst error message. A failing test can be wrong and still find a real problem.
+
 ## Known problems, worst first
 1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
    Splits also have to be repeated for each new version.
-2. A retired policy vanishes, even for questions about a date when it applied.
+2. The caller must send the right facts about the person every time. There are no stored profiles
+   with a history yet ("moved from Germany to France on 1 May").
+   Nothing notices that a law changed and our policy didn't.
 3. The publish screen can't set or end an override; only the API can.
 4. Token counts are wrong for Japanese (3,405 characters counted as 333 tokens), so the size guard
    doesn't protect there, and word search finds nothing.

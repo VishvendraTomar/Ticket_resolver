@@ -21,6 +21,7 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 | Question translated into the languages of the applicable policies; keywords only searched in their own language | `app/retrieval/translate.py`, `fusion.py::search_texts` | `test_translation.py`; live run below |
 | Overrides cover topics, not documents; carried to new versions; judge flags a replaced rule that answers better (ADR-0009) | `repo.py::overrides`, `knowledge/service.py::_save_relations`, `retrieval/service.py` | `test_overrides.py`; real judge: 4 of 4 traps flagged in 2 runs, no false alarm on 12 Northwind questions |
 | Sections with rules for several places are found and must be tagged, split or confirmed before publishing (ADR-0010) | `ingestion/places.py`, `knowledge/splitting.py`, `web/src/components/split-section.tsx` | `test_places.py` (knowledge and retrieval); 7 unseen handbook pages; tried in the browser |
+| Policies are ended (still answer for earlier dates) or withdrawn (never used; the previous version takes over); coverage counts what applies today; unknown request fields are refused (ADR-0011) | `knowledge/service.py::end`, `::withdraw`, `core/schemas.py`, `web/src/components/stop-version.tsx`, migration 0003 | `test_lifecycle.py`, `test_coverage.py`, `test_retrieval.py`; tried in the browser |
 
 ### M3 left
 1. Evidence score calibrated on the golden set; compare the judge with Cohere (production needs an EU-approved reranker). The judge is slow: about 10 s per question on the real policies.
@@ -251,7 +252,7 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Fix the known problems in docs/LEARNINGS.md in order (retired policies next), then the golden set, then the rest of query understanding. Open questions for the owner:
+Requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the golden set, then the rest of query understanding. Open questions for the owner:
 - Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 
 ## Docs
