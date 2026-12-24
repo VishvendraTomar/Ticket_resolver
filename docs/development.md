@@ -38,7 +38,7 @@ cd backend
 uv sync
 uv run alembic upgrade head     # tables, RLS, app_user role, jurisdictions, default topics
 uv run uvicorn app.main:app --reload                                   # API on :8000
-uv run celery -A workers.celery_app worker -Q ingestion,maintenance    # ingestion worker
+uv run celery -A workers.celery_app worker -Q ingestion,maintenance -B -s /tmp/celerybeat-schedule   # ingestion worker; -B also continues stopped documents (on Windows, run `celery -A workers.celery_app beat` separately)
 
 cd ../web
 npm ci

@@ -28,6 +28,8 @@ GLOBAL_TABLES_FORCED = {"workspaces", "jurisdictions"}
 # SECURITY DEFINER functions are RLS escape hatches; each must be listed and justified.
 SECURITY_DEFINER_ALLOWLIST = {
     "app_find_user_id_by_email": "add-member-by-email; returns an id only, workspace context only",
+    "app_stalled_versions": "finds documents whose worker died, in any workspace; returns two ids "
+    "per document, and all work on them runs inside their workspace (ADR-0012)",
 }
 
 TABLES_SQL = text("""

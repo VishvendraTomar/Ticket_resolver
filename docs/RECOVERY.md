@@ -1,12 +1,12 @@
 # When things fail: recovery, handoff and the live map
 
-**Status: proposed 2026-12-24, waiting for the owner's go-ahead. Nothing here is built** unless a
-line says so. It moves parts of M4 (stored trace) and M6 (analytics) forward; see "Build order".
+**Status: approved 2026-12-24. Step 1 of the build order is built (documents, ADR-0012); the rest
+isn't.** It moves parts of M4 (stored trace) and M6 (analytics) forward; see "Build order".
 
 The aim: when a step fails, we know which one, we keep everything before it, we continue from
 there, and a person takes over when continuing isn't safe.
 
-## 1. What happens today (tested by breaking it, 2026-12-24)
+## 1. What happened before step 1 (tested by breaking it, 2026-12-24)
 
 Fakes, one small document per test, on a throwaway script.
 
@@ -172,7 +172,7 @@ the search before the country filter. Drawn with React Flow (a new dependency), 
 
 | Step | What | You can see |
 |---|---|---|
-| 1 | Logbook for the document line; fixes the stuck documents; embeddings saved batch by batch | Kill it midway and it continues |
+| 1 ✓ | Logbook for the document line; fixes the stuck documents; embeddings saved batch by batch | Kill it midway and it continues |
 | 2 | Logbook for the question line as it is today; a clear "paused" instead of a 500; continue | Same for questions |
 | 3 | Live map and passage counts | The n8n-like screen |
 | 4 | Break switches, and the golden set (already planned) with "where did the clause disappear?" | A table of what breaks where |

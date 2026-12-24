@@ -158,10 +158,12 @@ flowchart LR
 - **Two status fields on a version:**
   - `pipeline_status`: queued → parsing → tagging → awaiting_review → embedding → ready, or failed;
   - `status`: draft → published → retired (withdrawn). A policy that ended stays published, with an end date (ADR-0011).
-- **Jobs** are idempotent and keyed by version id. A job claims a lease
-  (`pipeline_run_id`, `pipeline_lease_until`), does slow work outside any
-  transaction, and writes only if it still holds the lease. Retries use
-  backoff. A final failure lands in `job_failures` (the dead-letter table),
+- **Jobs** are keyed by version id and continue where they stopped (ADR-0012):
+  each step (read, split, tag, embed) is recorded in `run_steps`, and finished
+  ones are reused. A job claims a two-minute lease (`pipeline_run_id`,
+  `pipeline_lease_until`), renews it while it runs, does slow work outside any
+  transaction, and writes only if it still holds the lease. A check every
+  minute queues documents whose worker died. Retries use backoff. A final failure lands in `job_failures` (the dead-letter table),
   and editors can retry from the UI.
 - **Tag suggestions are never published automatically.** Publishing requires
   confirmed tags, a jurisdiction and an effective-from date. The database
@@ -208,6 +210,7 @@ flowchart LR
 | section_refs | Cross-references ("see Annex B") | yes |
 | chunks | Text, context header, content hash, tsvector, denormalised filter fields | yes |
 | chunk_embeddings | One row per chunk × model | yes |
+| runs, run_steps | The logbook: every attempt at every processing step of a version | yes |
 | job_failures | Dead-letter records for failed jobs | yes |
 
 Indexes worth knowing about:

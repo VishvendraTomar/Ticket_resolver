@@ -38,7 +38,7 @@ owner's go-ahead.
 | 2.3 | **Browser end-to-end tests aren't in the repo or CI** | One-off Playwright runs (M1: 12 steps; M2: 10 steps) | UI regressions go unnoticed. tenancy.md #25 relies on a manual run |
 | 2.4 | **The scanned-PDF OCR test is skipped in CI** | Passes locally with `DOCLING_MODELS=1` | An OCR regression, such as the missing `onnxruntime` found earlier, wouldn't be caught in CI |
 | 2.5 | **Token counts are estimates** (words × 1.3), not Gemini's tokenizer | Conservative by design | Chunk sizes (300–500) and `EMBED_MAX_TOKENS` are approximate. Check against real token counts in 1.1 |
-| 2.6 | **Cloud SQL behaviour** | Tested only on Docker Postgres, where the owner is a superuser | On Cloud SQL the owner isn't a superuser. Re-check the SECURITY DEFINER lookup and the catalog test at deployment (ADR-0002) |
+| 2.6 | **Cloud SQL behaviour** | Tested only on Docker Postgres, where the owner is a superuser | **Found 2026-12-24: migration 0001 fails for an owner that isn't a superuser** (it sets `NOSUPERUSER` on `app_user`). Migration 0004 was tested with such an owner and works. On Cloud SQL the owner isn't a superuser. Re-check the SECURITY DEFINER lookup and the catalog test at deployment (ADR-0002) |
 
 ## 3. Decisions needed from the owner
 

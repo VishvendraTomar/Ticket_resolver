@@ -11,14 +11,13 @@ from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any, TypeVar
 
 from celery import Task
-from sqlalchemy.exc import InterfaceError, OperationalError
+from kombu.exceptions import OperationalError as BrokerDown
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import make_engine
 from app.ingestion import pipeline
 from app.providers.embeddings import get_embedder
-from app.providers.embeddings.base import EmbeddingUnavailable
 from app.providers.llm import get_llm
 from app.providers.parser import get_parser
 from app.providers.storage import get_storage
@@ -27,8 +26,6 @@ from workers.celery_app import celery_app
 log = logging.getLogger(__name__)
 T = TypeVar("T")
 
-# Worth retrying: provider hiccups and dropped connections. Everything else fails at once.
-TRANSIENT = (EmbeddingUnavailable, OperationalError, InterfaceError, ConnectionError, TimeoutError)
 MAX_RETRIES = 4
 
 Job = Callable[[async_sessionmaker[AsyncSession]], Awaitable[str]]
@@ -70,9 +67,10 @@ def _run(task: Task, name: str, workspace_id: str, version_id: str, job: Job) ->
                 return await job(sm), None
             except pipeline.LeaseLost:
                 return pipeline.SKIPPED, None
-            except TRANSIENT as exc:
+            except pipeline.TRANSIENT as exc:
                 if attempts <= MAX_RETRIES:
-                    await pipeline.release_lease(sm, ws, version)
+                    delay = pipeline.backoff_seconds(attempts - 1)
+                    await pipeline.wait_for_retry(sm, ws, version, delay)
                     return "retry", exc
                 error = f"{type(exc).__name__}: {exc} (after {attempts} attempts)"
             except Exception as exc:
@@ -142,10 +140,38 @@ def embed_version_task(self: Task, workspace_id: str, version_id: str) -> str:
     return _run(self, "embed_version", workspace_id, version_id, job)
 
 
+@celery_app.task(name="maintenance.resume_stalled")
+def resume_stalled_task() -> int:
+    """Every minute: queue unfinished versions that nobody is working on (runs.md #1, #8)."""
+
+    async def main() -> list[tuple[uuid.UUID, uuid.UUID, str]]:
+        url = get_settings().app_database_url
+        if url is None:
+            raise RuntimeError("APP_DATABASE_URL is not set")
+        engine = make_engine(url.get_secret_value(), null_pool=True)
+        try:
+            return await pipeline.claim_stalled(async_sessionmaker(engine, expire_on_commit=False))
+        finally:
+            await engine.dispose()
+
+    stalled = run_coroutine(main)
+    for workspace_id, version_id, task in stalled:
+        log.warning("continuing stalled version %s (%s)", version_id, task)
+        (enqueue_embed if task == "embed" else enqueue_ingest)(workspace_id, version_id)
+    return len(stalled)
+
+
+def _enqueue(task: Task, workspace_id: uuid.UUID, version_id: uuid.UUID) -> None:
+    try:
+        task.apply_async(args=[str(workspace_id), str(version_id)])
+    except BrokerDown as exc:  # the version is saved; the check above queues it later (runs.md #8)
+        log.error("queue unavailable, version %s has to wait: %s", version_id, exc)
+
+
 def enqueue_ingest(workspace_id: uuid.UUID, version_id: uuid.UUID) -> None:
     """Call only after the transaction that created the version has committed."""
-    ingest_version_task.apply_async(args=[str(workspace_id), str(version_id)])
+    _enqueue(ingest_version_task, workspace_id, version_id)
 
 
 def enqueue_embed(workspace_id: uuid.UUID, version_id: uuid.UUID) -> None:
-    embed_version_task.apply_async(args=[str(workspace_id), str(version_id)])
+    _enqueue(embed_version_task, workspace_id, version_id)

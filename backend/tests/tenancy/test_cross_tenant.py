@@ -359,6 +359,17 @@ async def case_withdraw_version(client: AsyncClient, w: World) -> None:
     await _alice_cannot_stop(client, w, "withdraw", {"reason": "Not mine"})
 
 
+async def case_get_version_steps(client: AsyncClient, w: World) -> None:
+    _, v = await _b_document(client, w)
+    path = f"/v1/workspaces/{{}}/versions/{v}/steps"
+    b = await client.get(path.format(w.ws_b), headers=w.bob.headers)
+    assert b.status_code == 200
+    assert b.json()
+    await _alice_404(
+        client, "GET", [path.format(w.ws_b), path.format(w.ws_a)], headers=w.alice.headers
+    )
+
+
 async def case_retry_version(client: AsyncClient, w: World) -> None:
     _, v = await _b_document(client, w)
     await _alice_404(
@@ -426,6 +437,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("POST", "/v1/workspaces/{workspace_id}/documents/{document_id}/versions"): case_add_version,
     ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}"): case_get_version,
     ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}/sections"): case_list_sections,
+    ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}/steps"): case_get_version_steps,
     (
         "POST",
         "/v1/workspaces/{workspace_id}/versions/{version_id}/sections/{section_id}/split",

@@ -39,6 +39,8 @@ export type VersionSummary = {
   status: VersionStatus;
   pipeline_status: PipelineStatus;
   pipeline_error: string | null;
+  /** Unfinished, and nobody is working on it: retry works. */
+  stalled: boolean;
   needs_review: boolean;
   file_name: string;
   mime_type: string;
@@ -81,6 +83,17 @@ export type VersionDetail = VersionSummary & {
     models?: string[];
   };
   relations: { to_version_id: string; kind: string }[];
+};
+/** One attempt at one step of processing a version. */
+export type StepAttempt = {
+  step: "read" | "split" | "tag" | "embed";
+  attempt: number;
+  status: "running" | "done" | "degraded" | "failed" | "interrupted";
+  summary: Record<string, unknown>;
+  error_kind: "temporary" | "permanent" | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
 };
 export type DocumentOut = {
   id: string;
@@ -304,6 +317,8 @@ export function createApi({ baseUrl, getToken, onUnauthorized, fetchImpl }: Opti
       ),
     retry: (id: string, versionId: string) =>
       request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/retry`),
+    steps: (id: string, versionId: string) =>
+      request<StepAttempt[]>("GET", `${ws(id)}/versions/${encodeURIComponent(versionId)}/steps`),
     coverage: (id: string) => request<Coverage>("GET", `${ws(id)}/coverage`),
   };
 }

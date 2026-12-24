@@ -82,7 +82,8 @@ an audit event.
 | POST | `/v1/workspaces/{id}/versions/{version_id}/publish` | editors | `{acknowledge_conflicts, acknowledge_places[], supersedes[]?, supplements[]?}`. 409 with `details.places` while a section names places other than its tag; tag or split it, or list its id in `acknowledge_places`. Leave a list out to keep the previous version's relations; send `[]` to end them. `supersedes` needs a shared topic (422). Only a `ready` draft can be published. Contradiction candidates must be acknowledged, and overlaps with other published versions return 409 (the previous open-ended version is closed automatically) |
 | POST | `/v1/workspaces/{id}/versions/{version_id}/end` | editors | `{effective_to}`: the first day a published version no longer applies; null removes the date. 422 if not after its start, 409 if another version applies then |
 | POST | `/v1/workspaces/{id}/versions/{version_id}/withdraw` | editors | `{reason}`: published by mistake, never used again (status `retired`). Returns `{version, reopened[]}`: earlier versions that apply again |
-| POST | `/v1/workspaces/{id}/versions/{version_id}/retry` | editors | Re-queue a failed version |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/retry` | editors | Continue a failed version, or an unfinished one nobody is working on (`stalled: true`), at the step that stopped |
+| GET | `/v1/workspaces/{id}/versions/{version_id}/steps` | members | Every attempt at every processing step: status, counts, error |
 | GET | `/v1/workspaces/{id}/coverage` | any member | Published sections and documents per jurisdiction × topic |
 | GET | `/v1/workspaces/{id}/job-failures` | editors | Dead-letter records for failed ingestion jobs |
 

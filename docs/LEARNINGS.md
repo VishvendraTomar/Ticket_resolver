@@ -141,12 +141,20 @@ identical as text, so similarity can't separate them.
   again. A real crash leaves `parsing`. The test simulated a kinder failure than the real one.
 - **Options:** Redis, LangGraph checkpoints, Temporal, n8n, our own tables. Compared in
   [RECOVERY.md](RECOVERY.md).
-- **Proposed:** a logbook row per step in Postgres; not built yet.
+- **Chose:** a logbook row per step in Postgres (ADR-0012), documents first.
+- **Testing showed, step by step:**
+  1. We killed a real worker after 128 of 300 chunks. The next one made only the other 172, and
+     nobody pressed anything.
+  2. Fixing "retry" alone would have added a new failure: a file that crashes the worker would be
+     retried for ever. After 3 crashes in a row it now stops, with a reason.
+  3. All tests passed at the first run, so we put nine bugs back, one at a time. Each was caught.
+  4. Only the screen showed that a dead attempt was still called "Running" after pressing
+     "Continue".
 - **Lesson:** to test a crash, crash it. Don't write by hand the state you think a crash leaves.
 
 ## Known problems, worst first
-0. **A crash or dropped connection while reading a document leaves it stuck**, with no error and no
-   way to retry (entry 8). First step of RECOVERY.md.
+0. A question that fails halfway isn't stored: the person gets a bare error and starts again
+   (entry 8). Step 2 of RECOVERY.md.
 1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
    Splits also have to be repeated for each new version.
 2. The caller must send the right facts about the person every time. There are no stored profiles

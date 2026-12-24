@@ -11,6 +11,8 @@ from app.providers.parser.base import Block, BlockKind, ParsedDocument, ParseErr
 
 
 class FakeParser:
+    name = "fake-markdown 1"
+
     def __init__(
         self,
         *,
@@ -33,7 +35,7 @@ class FakeParser:
             raise ParseError("fake parser only reads UTF-8 text") from exc
         return ParsedDocument(
             blocks=parse_markdown(text),
-            parser="fake-markdown 1",
+            parser=self.name,
             page_count=self.page_count,
             ocr_confidence=dict(self.ocr_confidence),
         )

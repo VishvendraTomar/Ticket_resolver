@@ -15,6 +15,7 @@ import {
 } from "@/components/knowledge";
 import { MixedPlaces } from "@/components/split-section";
 import { ErrorCard, Loading } from "@/components/status";
+import { StepList } from "@/components/step-list";
 import { StopVersion } from "@/components/stop-version";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -600,30 +601,35 @@ export default function VersionPage() {
         </p>
       </div>
 
-      {v.pipeline_status === "failed" && (
+      {(v.pipeline_status === "failed" || v.stalled) && (
         <Alert variant="destructive">
-          <AlertTitle>Processing failed</AlertTitle>
+          <AlertTitle>{v.stalled ? "Processing stopped" : "Processing failed"}</AlertTitle>
           <AlertDescription>
-            <p>{v.pipeline_error}</p>
+            <p>{v.stalled ? "Nothing is working on this document right now." : v.pipeline_error}</p>
             {editor && (
               <Button
                 className="mt-2"
                 variant="outline"
                 size="sm"
-                onClick={() => action(() => api.retry(workspace.id, v.id), "Retrying")}
+                onClick={() => action(() => api.retry(workspace.id, v.id), "Continuing")}
               >
-                Retry
+                Continue from where it stopped
               </Button>
             )}
           </AlertDescription>
         </Alert>
       )}
-      {IN_PROGRESS.includes(v.pipeline_status) && (
+      {IN_PROGRESS.includes(v.pipeline_status) && !v.stalled && (
         <p role="status" className="text-sm text-muted-foreground">
           Processing ({v.pipeline_status})… this page updates by itself.
         </p>
       )}
 
+      <StepList
+        workspaceId={workspace.id}
+        version={v}
+        active={IN_PROGRESS.includes(v.pipeline_status)}
+      />
       <ParseReportCard version={v} />
 
       {editor && v.status === "draft" && v.pipeline_status === "ready" && (

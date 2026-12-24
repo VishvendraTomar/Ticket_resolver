@@ -96,7 +96,7 @@ services:
     profiles: [app]
     build: ./backend
     command: ["celery", "-A", "workers.celery_app", "worker", "-Q", "ingestion,maintenance",
-              "-c", "2", "--loglevel", "INFO"]
+              "-c", "2", "-B", "-s", "/tmp/celerybeat-schedule", "--loglevel", "INFO"]
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-local}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

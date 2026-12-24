@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.core.schemas import RequestBody
 from app.ingestion.places import Where
 from app.knowledge.models import JurisdictionLevel, PipelineStatus, VersionStatus
+from app.runs.models import ErrorKind, StepStatus
 
 KEY_PATTERN = r"^[a-z][a-z0-9_]*$"
 
@@ -78,6 +79,7 @@ class VersionSummary(BaseModel):
     status: VersionStatus
     pipeline_status: PipelineStatus
     pipeline_error: str | None
+    stalled: bool  # unfinished, and nobody is working on it: retry works
     needs_review: bool
     file_name: str
     mime_type: str
@@ -101,6 +103,21 @@ class VersionDetail(VersionSummary):
     parse_report: dict[str, Any]
     tag_suggestions: dict[str, Any]
     relations: list[RelationOut] = Field(default_factory=list)
+
+
+class StepOut(BaseModel):
+    """One attempt at one step of processing a version."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    step: str  # read, split, tag, embed
+    attempt: int
+    status: StepStatus
+    summary: dict[str, Any]
+    error_kind: ErrorKind | None
+    error: str | None
+    started_at: datetime
+    finished_at: datetime | None
 
 
 class DocumentOut(BaseModel):

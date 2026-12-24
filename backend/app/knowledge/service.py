@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.errors import Conflict, Forbidden, NotFound, Unprocessable
+from app.ingestion.leases import pickup_deadline
 from app.knowledge.jurisdictions import JurisdictionTree, load_tree
 from app.knowledge.models import (
     Chunk,
@@ -38,6 +39,7 @@ from app.knowledge.schemas import EndIn, PublishIn, TagConfirm
 from app.knowledge.splitting import place_labels
 from app.knowledge.uploads import detect_mime, sha256, storage_key
 from app.providers.storage.base import Storage
+from app.runs.service import close_interrupted
 from app.tenancy.roles import Role
 from app.tenancy.service import WorkspaceAccess, record_audit
 
@@ -267,6 +269,7 @@ def _new_version(
         version_number=number,
         status=VersionStatus.DRAFT,
         pipeline_status=PipelineStatus.QUEUED,
+        pipeline_lease_until=pickup_deadline(),
         file_name=file_name[:300],
         mime_type=mime,
         size_bytes=size,
@@ -522,6 +525,8 @@ async def confirm_tags(
     version.effective_to = body.effective_to
     version.tags_confirmed_at = datetime.now(UTC)
     version.pipeline_status = PipelineStatus.EMBEDDING
+    version.pipeline_run_id = None
+    version.pipeline_lease_until = pickup_deadline()
     version.pipeline_error = None
     await session.flush()
     await record_audit(
@@ -920,16 +925,19 @@ async def withdraw(
 async def prepare_retry(
     session: AsyncSession, access: WorkspaceAccess, version_id: uuid.UUID
 ) -> tuple[DocumentVersion, str]:
-    """Reset a failed version; returns which task to queue ("ingest" or "embed")."""
+    """Queue a failed or stalled version again. Returns the task: "ingest" or "embed"."""
     require_editor(access)
     version = await get_version(session, access, version_id, for_update=True)
-    if version.pipeline_status is not PipelineStatus.FAILED:
-        raise Conflict(f"Only failed versions can be retried ({version.pipeline_status})")
+    if version.pipeline_status is not PipelineStatus.FAILED and not version.stalled:
+        raise Conflict(
+            f"Only failed or stalled versions can be retried ({version.pipeline_status})"
+        )
     task = "embed" if version.tags_confirmed_at is not None else "ingest"
     version.pipeline_status = PipelineStatus.EMBEDDING if task == "embed" else PipelineStatus.QUEUED
     version.pipeline_error = None
     version.pipeline_run_id = None
-    version.pipeline_lease_until = None
+    version.pipeline_lease_until = pickup_deadline()
+    await close_interrupted(session, version.id)
     await session.execute(
         update(JobFailure)
         .where(JobFailure.version_id == version.id, JobFailure.resolved_at.is_(None))

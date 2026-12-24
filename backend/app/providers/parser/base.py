@@ -51,6 +51,8 @@ class ParseError(Exception):
 
 
 class Parser(Protocol):
+    name: str  # name and version: another one reads the file again (runs.md #4)
+
     def parse(self, data: bytes, mime_type: str, file_name: str) -> ParsedDocument:
         """Synchronous and CPU-bound: runs inside the ingestion worker."""
         ...
