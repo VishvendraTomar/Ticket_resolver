@@ -252,7 +252,12 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the golden set, then the rest of query understanding. Open questions for the owner:
+**Waiting for the owner's go-ahead (2026-12-24):** [RECOVERY.md](RECOVERY.md), a design for continuing
+after a failure, handing off, and a live map. It would come before the rest of M3 and moves parts of
+M4 and M6 forward. Its step 1 also fixes a bug: a crash or dropped connection while reading a
+document leaves it stuck.
+
+Then, as before: requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the golden set, then the rest of query understanding. Open questions for the owner:
 - Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 
 ## Docs

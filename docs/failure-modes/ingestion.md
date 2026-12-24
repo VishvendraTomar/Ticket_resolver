@@ -36,6 +36,11 @@ the same day.**
 | 22 | "Valid until 31 December" is read as including that day, but the stored end date is the first day *without* the policy, so it is missing on the 31st | — | The screens ask for the first day it no longer applies | Wording only; checked by hand |
 
 ## Not covered yet
+- **#4 and #6 don't hold while a file is being read or tagged (found 2026-12-24).** The job only
+  accepts `queued` or `failed`, but sets `parsing` first. After a crash or an automatic retry it skips
+  itself, records nothing, and retry answers 409. The test for #4 resets the status by hand, so it
+  passes. Fix planned as step 1 of [RECOVERY.md](../RECOVERY.md).
+- Embedding again after a failure repeats every batch; none is saved until all are done (same step).
 - Withdrawing doesn't tell anyone which tickets were answered from that version. There are no
   answers before M4; it must list them.
 - The header embedded with each chunk keeps the end date it had when it was indexed. Filtering

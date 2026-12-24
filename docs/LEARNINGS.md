@@ -129,7 +129,24 @@ identical as text, so similarity can't separate them.
 - **Lessons:** undo is a feature with its own failures: ask what the first action changed elsewhere.
   Silence is the worst error message. A failing test can be wrong and still find a real problem.
 
+### 8. "Safe to run again" isn't "continues where it stopped" (2026-12-24, design in RECOVERY.md)
+- **Problem:** the owner asked how we avoid starting again from step 1 after a failure.
+- **Assumed:** our document jobs already handled it: locks, retries, a failure list, a retry button,
+  and tests for each.
+- **Testing showed:** we killed or disconnected each step. After one dropped connection while reading
+  a file, the document stays "parsing" for good: the retry skips itself, no error is recorded, and the
+  retry button refuses. Embeddings that fail after 128 of 200 texts keep none of them. Questions
+  aren't stored at all.
+- **Why the tests missed it:** they set the status back to `queued` by hand before running the job
+  again. A real crash leaves `parsing`. The test simulated a kinder failure than the real one.
+- **Options:** Redis, LangGraph checkpoints, Temporal, n8n, our own tables. Compared in
+  [RECOVERY.md](RECOVERY.md).
+- **Proposed:** a logbook row per step in Postgres; not built yet.
+- **Lesson:** to test a crash, crash it. Don't write by hand the state you think a crash leaves.
+
 ## Known problems, worst first
+0. **A crash or dropped connection while reading a document leaves it stuck**, with no error and no
+   way to retry (entry 8). First step of RECOVERY.md.
 1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
    Splits also have to be repeated for each new version.
 2. The caller must send the right facts about the person every time. There are no stored profiles

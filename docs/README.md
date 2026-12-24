@@ -24,6 +24,7 @@ for final answers (M4). Full list in [gaps.md](gaps.md) §3.
 | [architecture.md](architecture.md) | How the system is put together: components, tenant isolation, the ingestion pipeline, data model, providers, jobs, web app |
 | [api.md](api.md) | Every `/v1` endpoint, who may call it, and what it returns |
 | [development.md](development.md) | Setting up, running, testing, CI, configuration |
+| [RECOVERY.md](RECOVERY.md) | Proposed, not built: how a run continues after a failure, when a person takes over, how we find what went wrong, the live map |
 | [gaps.md](gaps.md) | What isn't built, verified or decided yet, measured against SPEC and PLAN |
 
 ## Source documents
