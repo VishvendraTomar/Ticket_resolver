@@ -203,6 +203,32 @@ identical as text, so similarity can't separate them.
 - **Lesson:** save what each step decided, not only its result. Recovery, the map and later the numbers
   about handoffs all read the same rows.
 
+### 12. Breaking the search, and the score didn't move (2026-12-26, failure-modes/evaluation.md)
+- **Problem:** twelve questions can't prove a choice, and one score doesn't say *which step* to fix.
+- **Options for a "right result":** the right document (easy to label, but the wrong paragraph passes); a model
+  that grades the answers (there are no answers yet, and it can be wrong itself); one sentence per rule.
+- **Chose:** the sentence. Each of 65 questions names it, or says that nothing covers this, or what we must ask
+  first. The rule is followed through every step; the first step without it is the one to fix. It uses
+  what the run saved, so later it works for a real handoff too.
+- **Chose:** expected results were written before the first run and weren't changed afterwards.
+- **Testing showed:**
+  1. 59 of 65 with real models. Nothing ever came back that doesn't apply to the person.
+  2. **We gave the search random answers, and the score was 58.** 13 passages are left after the filter in the
+     middle case, 18 at most, and the judge reads up to 50. The judge hid the broken search. This set
+     tests the filter and the judge, not the search. Without breaking it we would have reported
+     "96% recall" and passed the milestone.
+  3. A judge that rejects everything leaves 18 of 65. Every step reports success meanwhile.
+  4. Only the switch `slow` showed that the judge had no time limit of ours. It has one now (30 seconds).
+  5. "The judge was missing 3 times" in our first report was wrong: those questions had nothing to
+     judge. A report needs tests too.
+  6. In one run translation failed for 39 questions, while Google was slow. The report said so, the score was
+     the same, and we repeated it.
+- **The 6 misses:** the date is only in the text (2); we ask for the state or worker type although it doesn't
+  matter (2); the EU leave minimum is tagged for everyone, so a contractor sees it (1); someone asks
+  about another country's rule and gets their own (1, arguably fine).
+- **Lesson:** before you trust a test set, break the thing it should measure. If the score stays, it
+  doesn't measure it.
+
 ## Known problems, worst first
 0. A question can return `ok` and still miss a fact that would change the answer (`clarify`). The map warns.
    M4 must ask first, or treat such an answer as incomplete.
@@ -215,10 +241,13 @@ identical as text, so similarity can't separate them.
 4. Token counts are wrong for Japanese (3,405 characters counted as 333 tokens), so the size guard
    doesn't protect there, and word search finds nothing.
 5. Word search treats all words as equally important ("days" counts as much as "bereavement").
-6. Twelve questions can't prove a choice. The golden set (~60) comes next, starting with these cases.
+6. The golden set can't judge the search, because Northwind is too small (log, step 12). Choices about
+   embeddings, fusion or translation are still unproven until there is a larger knowledge base.
+7. A date in the text of a question ("my trip on 12 May") is ignored; today's rule is used.
+8. We ask for facts that don't change the answer: the question back is decided before the judge has looked.
 
 ## Questions for later
 - **Speed:** translation (~2 s) and the judge (~10 s on real policies) dominate. Options: a dedicated
   reranker, fewer or shorter candidates, skipping steps that a question doesn't need.
-- **Are the right chunks passed on?** That is what the golden set measures. M4 must also check that
+- **Are the right chunks passed on?** The golden set measures it, for small knowledge bases so far. M4 must also check that
   the evidence is enough, not only related.

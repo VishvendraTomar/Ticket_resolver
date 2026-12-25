@@ -1,7 +1,6 @@
 # When things fail: recovery, handoff and the live map
 
-**Status: approved 2026-12-24. Step 1 of the build order is built (documents, ADR-0012); the rest
-isn't.** It moves parts of M4 (stored trace) and M6 (analytics) forward; see "Build order".
+**Status: approved 2026-12-24. Steps 1 to 4 of the build order are built.** It moves parts of M4 (stored trace) and M6 (analytics) forward; see "Build order".
 
 The aim: when a step fails, we know which one, we keep everything before it, we continue from
 there, and a person takes over when continuing isn't safe.
@@ -176,7 +175,7 @@ the search before the country filter. Drawn with React Flow (a new dependency), 
 | 1 ✓ | Logbook for the document line; fixes the stuck documents; embeddings saved batch by batch | Kill it midway and it continues |
 | 2 ✓ | Logbook for the question line as it is today; a clear "paused" instead of a 500; continue | Same for questions |
 | 3 ✓ | Live map and passage counts | The n8n-like screen |
-| 4 | Break switches, and the golden set (already planned) with "where did the clause disappear?" | A table of what breaks where |
+| 4 ✓ | Break switches, and the golden set (already planned) with "where did the clause disappear?" | A table of what breaks where |
 | 5 | Back to the plan: stored profiles, rest of M3, then M4 with answers, checks and handoff in the same logbook | New boxes on the map |
 | M6 | Handoff trends, agents' edits, alarms | The health screen, complete |
 

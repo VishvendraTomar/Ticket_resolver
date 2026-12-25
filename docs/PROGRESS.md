@@ -28,7 +28,7 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 2. Rest of query understanding with the small model: topic, sub-questions, rewrites, event date.
 3. Requesters table with dated history; work location vs contracting entity per topic.
 4. HNSW with iterative scan for large workspaces (search is exact today).
-5. Golden set (~60 cases), ablation report and the gate. Vertex is connected; the Cohere key is still needed.
+5. Golden set: v0 built (65 cases). Needs a larger knowledge base before the ablation report and the gate mean anything. Vertex is connected; the Cohere key is still needed.
 
 ### Found with real policies (2026-12-23)
 Fixed: files with accented letters refused at random (`uploads.py`); web menus indexed as
@@ -264,14 +264,19 @@ It comes before the rest of M3 and moves parts of M4 and M6 forward.
   text for a year. A period per company and country, set by an admin, comes with tickets in M4.
 - **Step 3, the live map: done (2026-12-25).** `/w/{id}/map`, `app/runs/overview.py`, failure-modes/map.md.
   Tried in the browser: a question moving through the steps, an outage and "Continue", a lost connection.
-- **Step 4: next.** Switches that break a step, and the golden set (~60 questions) with "where did the clause
-  disappear?".
-- Not run yet: the Docker images. CI builds them only for `main` and pull requests, and this
-  branch has no pull request.
+- **Step 4, break switches and golden set: done (2026-12-26).** `eval/run_golden.py`, 65 questions,
+  `app/evaluation`, `BREAK_FILE` (`app/providers/breaker.py`), failure-modes/evaluation.md. Real models:
+  59 of 65, no passage for the wrong person ([report](../eval/reports/m3-golden.md)). **It can't judge the search**:
+  Northwind is too small ([broken steps](../eval/reports/m3-broken-steps.md)), so the M3 gate stays open.
+- Pull request #20 (`m3-retrieval` to `main`) ran CI for the first time on 2026-12-26, at `ea73831`: all three jobs
+  passed, Docker images and the full stack included.
+- **Step 5: next.** Suggested order: a larger knowledge base (hundreds of passages per person) so search can be
+  measured; the date from the question's text; ask back only if the judge says the missing fact matters;
+  requesters with history.
 
 The worker now needs `-B` and the queue `resolution` (see CLAUDE.md), or stopped work waits for the button.
 
-Then, as before: requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the golden set, then the rest of query understanding. Open questions for the owner:
+Then, as before: requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the rest of query understanding. Open questions for the owner:
 - Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 
 ## Docs

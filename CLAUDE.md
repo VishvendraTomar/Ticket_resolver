@@ -41,6 +41,8 @@ Later: GCP (Cloud Run, Cloud SQL, Memorystore, Cloud Storage)
 - M2 demo (Northwind knowledge base): cd backend && uv run python ../seed/demo_m2.py   (add --api-url http://localhost:8000 to use a running worker)
 - M3 demo (questions as different people): cd backend && uv run python ../seed/demo_m3.py
 - Real public policies (needs internet): cd backend && uv run python ../seed/demo_real.py   (--no-pdf skips the PDF models)
+- Golden set (65 questions, where rules get lost): cd backend && uv run python ../eval/run_golden.py   (uses the providers in .env; real ones cost a few cents)
+- Break a step on purpose: set BREAK_FILE to a file with lines like search=down   (docs/failure-modes/evaluation.md)
 - Worker: cd backend && uv run celery -A workers.celery_app worker -Q ingestion,resolution,maintenance -c 2 -B -s /tmp/celerybeat-schedule   (-B: also continues stopped documents and questions; not on Windows, run "beat" separately)
 - Frontend: cd web && npm run dev   (API: cd backend && uv run uvicorn app.main:app --reload)
 - Frontend checks: cd web && npm run lint && npm run typecheck && npm test && npm run build
