@@ -17,6 +17,10 @@ class Role(StrEnum):
 MEMBER_MANAGERS = frozenset({Role.OWNER, Role.ADMIN})
 
 
+# Questions are private (SPEC §2): the people who handle them, and whoever asked.
+QUESTION_HANDLERS = frozenset({Role.OWNER, Role.ADMIN, Role.AGENT})
+
+
 def can_manage_members(role: Role) -> bool:
     return role in MEMBER_MANAGERS
 

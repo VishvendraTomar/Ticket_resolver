@@ -172,6 +172,20 @@ identical as text, so similarity can't separate them.
 - **Lesson:** a bug you put back that no test notices means a missing test *or* useless code. And once two
   programs do the same work, their settings must come from one place.
 
+### 10. Who may see a question, and when may it go? (2026-12-25, ADR-0013)
+- **The owner asked** three things we had answered too quickly: what if someone complains after the text
+  is deleted, why may every colleague read a question, and should the system read the company's
+  policy before it deletes something?
+- **We had it wrong:** old *unfinished* questions were closed and emptied, and every member could
+  read everyone's questions. Our tests passed, because they checked what we had decided.
+- **Chose:** unresolved questions are never deleted, and the database refuses it too. Only whoever
+  asked and the people who handle questions can see one. The period is a setting an admin types in, not
+  something a model reads from a document: a wrong answer can be corrected, a wrong deletion can't.
+- **Found while fixing:** the period counted from when a question was asked. A question stuck for a
+  year would have been emptied within an hour of being answered. It counts from the end now.
+- **Lesson:** tests prove that we built what we decided, not that we decided well. Explaining a rule in
+  plain words to someone who will live with it is a different test.
+
 ## Known problems, worst first
 1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
    Splits also have to be repeated for each new version.

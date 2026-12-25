@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient, Response
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.db import get_sessionmaker
@@ -25,7 +26,7 @@ from app.providers.reranker import get_reranker
 from app.providers.reranker.fake import FakeReranker
 from app.questions import service as questions
 from app.retrieval.translate import Translation, Translations
-from tests.conftest import World
+from tests.conftest import World, add_member, new_person, sign_in
 from tests.knowledge.helpers import rows
 from tests.retrieval.test_retrieval import KB
 from workers import tasks
@@ -465,20 +466,66 @@ async def test_old_questions_are_forgotten(
 ) -> None:
     await kb.add("Leave", "Employees receive 30 days of annual leave.", "DE")
     old = (await kb.post("/retrieve", QUESTION))["question_id"]
-    old_paused = await pause(kb, services)
     recent = (await kb.post("/retrieve", QUESTION))["question_id"]
-    for qid, days in ((old, 91), (old_paused, 91), (recent, 89)):
-        await set_question(app_engine, kb, qid, created_at=datetime.now(UTC) - timedelta(days=days))
-    assert tasks.forget_questions_task.apply().get() >= 2
-    for qid, status in ((old, "done"), (old_paused, "failed")):
-        seen = await detail(kb, qid)
-        assert (seen["status"], seen["input"], seen["result"]) == (status, None, None)
-        assert seen["steps"]  # what happened, without what was said
-        await resume(kb, qid, expect=409)
+    asked = datetime.now(UTC) - timedelta(days=900)
+    for qid, days in ((old, 366), (recent, 364)):
+        finished = datetime.now(UTC) - timedelta(days=days)
+        # Asked long ago, finished later: only the second date counts.
+        await set_question(app_engine, kb, qid, created_at=asked, finished_at=finished)
+    assert tasks.forget_questions_task.apply().get() >= 1
+    seen = await detail(kb, old)
+    assert (seen["status"], seen["input"], seen["result"]) == ("done", None, None)
+    assert seen["steps"]  # what happened, without what was said
+    await resume(kb, old, expect=409)
     assert (await detail(kb, recent))["result"]["status"] == "ok"
     left = "SELECT count(*) FROM run_steps s JOIN runs r ON r.id = s.run_id WHERE s.output"
-    left += " IS NOT NULL AND r.question_id IN (:a, :b)"
-    assert await rows(app_engine, kb.ws, left, a=old, b=old_paused) == [(0,)]
+    left += " IS NOT NULL AND r.question_id = :a"
+    assert await rows(app_engine, kb.ws, left, a=old) == [(0,)]
+
+
+@pytest.mark.parametrize("status", ["paused", "running", "failed"])
+async def test_unresolved_questions_are_never_forgotten(
+    kb: KB, services: Services, app_engine: AsyncEngine, status: str
+) -> None:
+    await kb.add("Leave", "Employees receive 30 days of annual leave.", "DE")
+    qid = await pause(kb, services)
+    ages = datetime.now(UTC) - timedelta(days=3000)
+    await set_question(
+        app_engine, kb, qid,
+        status=status, created_at=ages, finished_at=ages if status == "failed" else None,
+    )  # fmt: skip
+    tasks.forget_questions_task.apply().get()
+    seen = await detail(kb, qid)
+    assert (seen["status"], seen["input"]["query"]) == (status, QUESTION["query"])
+    with pytest.raises(IntegrityError):  # the database refuses it too
+        await set_question(app_engine, kb, qid, input=None)
+    assert (await resume(kb, qid))["status"] == "ok"
+
+
+@pytest.mark.parametrize("role", ["policy_editor", "viewer", "integrator"])
+async def test_questions_are_private(
+    kb: KB, services: Services, client: AsyncClient, world: World, role: str
+) -> None:
+    """Whoever asked, and those who handle questions. Nobody else in the company."""
+    theirs = (await kb.post("/retrieve", QUESTION))["question_id"]
+    dave = new_person("dave")
+    await sign_in(client, dave)
+    await add_member(client, world.bob, kb.ws, dave, role)
+    as_dave, as_carol = KB(client, dave, kb.ws), KB(client, world.carol, kb.ws)
+
+    assert (await send(as_dave, "GET", "/questions")).json() == []
+    assert (await send(as_dave, "GET", f"/questions/{theirs}")).status_code == 404
+    await resume(as_dave, theirs, expect=404)
+
+    own = (await as_dave.post("/retrieve", QUESTION))["question_id"]
+    assert [q["id"] for q in (await send(as_dave, "GET", "/questions")).json()] == [own]
+    assert (await detail(as_dave, own))["status"] == "done"
+    await resume(as_dave, own)
+
+    for handler in (kb, as_carol):  # an owner and an agent
+        seen = {q["id"] for q in (await send(handler, "GET", "/questions")).json()}
+        assert seen == {theirs, own}
+        await resume(handler, own)
 
 
 async def test_logbook_summaries_hold_no_question_text(kb: KB, services: Services) -> None:
@@ -500,19 +547,21 @@ async def test_logbook_summaries_hold_no_question_text(kb: KB, services: Service
 
 
 async def test_lookups_return_ids_only(kb: KB, services: Services, app_engine: AsyncEngine) -> None:
-    qid = await pause(kb, services)
-    await set_question(
-        app_engine, kb, qid,
-        lease_until=datetime(2000, 1, 1, tzinfo=UTC), created_at=datetime(2000, 1, 1, tzinfo=UTC),
-    )  # fmt: skip
+    stalled = await pause(kb, services)
+    old = (await kb.post("/retrieve", QUESTION))["question_id"]
+    long_ago = datetime(2000, 1, 1, tzinfo=UTC)
+    await set_question(app_engine, kb, stalled, lease_until=long_ago)
+    await set_question(app_engine, kb, old, finished_at=long_ago)
     async with app_engine.connect() as conn:  # no workspace set
-        for call in ("app_stalled_questions(500)", "app_expired_questions(now(), 500)"):
+        for call, qid in (
+            ("app_stalled_questions(500)", stalled),
+            ("app_expired_questions('2001-01-01', 500)", old),
+        ):
             result = await conn.execute(text(f"SELECT * FROM {call}"))  # noqa: S608
             assert list(result.keys()) == ["workspace_id", "question_id"]
             assert (kb.ws, qid) in {(str(w), str(q)) for w, q in result.all()}
         hidden = await conn.execute(text("SELECT count(*) FROM questions"))
         assert hidden.scalar_one() == 0
-    await set_question(app_engine, kb, qid, created_at=datetime.now(UTC))
 
 
 async def test_database_outage_is_a_clear_answer(

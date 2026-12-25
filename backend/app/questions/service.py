@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from pydantic import TypeAdapter
-from sqlalchemy import func, select, text
+from sqlalchemy import ColumnElement, func, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
@@ -34,6 +34,8 @@ from app.runs import service as logbook
 from app.runs.failures import LeaseLost, kind_of
 from app.runs.models import ErrorKind
 from app.runs.schemas import StepOut
+from app.tenancy.roles import QUESTION_HANDLERS
+from app.tenancy.service import WorkspaceAccess
 
 EMBED_TIMEOUT_SECONDS = 20.0  # someone is waiting; longer than this counts as an outage
 MAX_TRIES = 6
@@ -108,18 +110,16 @@ async def ask(
 
 
 async def continue_for_person(
-    sm: Sessions, workspace_id: uuid.UUID, question_id: uuid.UUID, tools: Tools
+    sm: Sessions, access: WorkspaceAccess, question_id: uuid.UUID, tools: Tools
 ) -> RetrieveOut:
     """A finished question returns its result; an unfinished one continues, with fresh tries."""
-    async with _tx(sm, workspace_id) as session:
-        question = await _get(session, question_id, lock=True)
+    async with _tx(sm, access.workspace_id) as session:
+        question = await _get(session, question_id, _visible(access), lock=True)
         if question.status == QuestionStatus.DONE:
             result = await _result(session, question)
             if result is None:
                 raise Conflict("The question was too old to keep")
             return result
-        if question.input is None:
-            raise Conflict("The question was too old to keep")
         if question.held:
             raise Conflict("Someone is already working on this question")
         question.tries = 0
@@ -152,8 +152,20 @@ async def continue_by_itself(
     return QuestionStatus.DONE
 
 
-async def _get(session: AsyncSession, question_id: uuid.UUID, *, lock: bool = False) -> Question:
-    stmt = select(Question).where(Question.id == question_id)
+def _visible(access: WorkspaceAccess) -> ColumnElement[bool]:
+    """Questions are private: whoever asked, and the people who handle them (runs.md #27)."""
+    if access.role in QUESTION_HANDLERS:
+        return true()
+    return Question.asked_by == access.user.id
+
+
+async def _get(
+    session: AsyncSession,
+    question_id: uuid.UUID,
+    *visible: ColumnElement[bool],  # leave out only where no person is asking
+    lock: bool = False,
+) -> Question:
+    stmt = select(Question).where(Question.id == question_id, *visible)
     question = await session.scalar(stmt.with_for_update() if lock else stmt)
     if question is None:
         raise NotFound("Question not found")
@@ -444,18 +456,20 @@ def _out(question: Question) -> QuestionOut:
 
 
 async def list_questions(
-    session: AsyncSession, workspace_id: uuid.UUID, status: QuestionStatus | None, limit: int
+    session: AsyncSession, access: WorkspaceAccess, status: QuestionStatus | None, limit: int
 ) -> list[QuestionOut]:
-    """Newest first."""
-    stmt = select(Question).where(Question.workspace_id == workspace_id)
+    """Newest first, only those the caller may see."""
+    stmt = select(Question).where(Question.workspace_id == access.workspace_id, _visible(access))
     if status is not None:
         stmt = stmt.where(Question.status == status)
     rows = await session.scalars(stmt.order_by(Question.created_at.desc()).limit(limit))
     return [_out(q) for q in rows]
 
 
-async def question_detail(session: AsyncSession, question_id: uuid.UUID) -> QuestionDetail:
-    question = await _get(session, question_id)
+async def question_detail(
+    session: AsyncSession, access: WorkspaceAccess, question_id: uuid.UUID
+) -> QuestionDetail:
+    question = await _get(session, question_id, _visible(access))
     steps = await logbook.list_steps(session, question_id=question.id)
     return QuestionDetail(
         **_out(question).model_dump(),
@@ -492,7 +506,7 @@ async def claim_stalled(sm: Sessions, limit: int = 100) -> list[tuple[uuid.UUID,
 
 
 async def forget_old(sm: Sessions, limit: int = 500) -> int:
-    """Remove the content of questions older than the retention period (runs.md #24)."""
+    """Remove the content of questions finished too long ago to keep (runs.md #24)."""
     before = datetime.now(UTC) - timedelta(days=get_settings().question_retention_days)
     async with sm() as session, session.begin():
         found = await session.execute(
@@ -503,8 +517,8 @@ async def forget_old(sm: Sessions, limit: int = 500) -> int:
     for workspace_id, question_id in rows:
         async with _tx(sm, workspace_id) as session:
             question = await _get(session, question_id, lock=True)
-            if question.status in (QuestionStatus.RUNNING, QuestionStatus.PAUSED):
-                _stop(question, "Too old to keep")
+            if question.status != QuestionStatus.DONE:
+                continue  # never what is unresolved
             question.input = None
             await logbook.drop_outputs_of(session, question_id)
     return len(rows)

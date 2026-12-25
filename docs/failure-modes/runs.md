@@ -48,9 +48,11 @@ The invariant: **a question that was accepted is never lost, "we couldn't look" 
 | 21 | A slow provider keeps the person waiting | 20-second limit on making the question's vectors | Paused (#14) | `test_questions.py::test_slow_embeddings_pause` |
 | 22 | Translation or judge was down, and its poor result is reused when continuing | Those attempts are `degraded` | Only `done` results are reused, so they are tried again | `test_questions.py::test_degraded_steps_are_tried_again` |
 | 23 | Looking up a finished question later shows other text than the person saw | — | The result keeps passage ids. Published text never changes, and withdrawn text can still be read this way | `test_questions.py::test_finished_question_shows_what_was_found` |
-| 24 | Questions hold personal data and pile up | Age | After `QUESTION_RETENTION_DAYS` (90) the question, the person's facts and the results are removed; status, counts and times stay | `test_questions.py::test_old_questions_are_forgotten` |
+| 24 | Questions hold personal data and pile up | Days since it was finished | After `QUESTION_RETENTION_DAYS` (365) the question, the person's facts and the results are removed; status, counts and times stay | `test_questions.py::test_old_questions_are_forgotten` |
 | 25 | Error messages or counts in the logbook repeat the question's text | — | Summaries hold counts and names only | `test_questions.py::test_logbook_summaries_hold_no_question_text` |
 | 26 | One workspace reads or continues another's questions | RLS | 404 | `test_cross_tenant.py` |
+| 27 | Someone in the same company reads a colleague's private question | Role, and who asked | Only whoever asked, agents, admins and owners see it; for the others it doesn't exist (404) | `test_questions.py::test_questions_are_private` |
+| 28 | An unresolved question is deleted because it is old | Status | Only finished ones are ever cleaned up. A database rule refuses the rest | `test_questions.py::test_unresolved_questions_are_never_forgotten` |
 
 ## Not covered yet
 - Someone who gets "paused" and asks again creates a second question; both are worked on. Duplicates are

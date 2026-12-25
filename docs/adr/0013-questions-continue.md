@@ -22,9 +22,13 @@ translation, a judge's verdict) were paid for again when they asked again.
 - **Automatic tries:** 6, waiting 1 to 16 minutes in between. A person can continue sooner, and also
   after that.
 - **The result keeps passage ids, not text.** Published text never changes, so it can be shown again.
-- **Content is removed after 90 days** (`QUESTION_RETENTION_DAYS`): the question, the person's facts,
-  the results. Status, counts and times stay for the statistics.
-- **Any member may look at and continue questions**, as any member may ask them.
+- **Content is removed a year after a question was finished** (`QUESTION_RETENTION_DAYS`): the question,
+  the person's facts, the results. Status, counts and times stay. Unfinished and failed questions are
+  never removed (owner, 2026-12-25). A period per company and country, set by an admin, comes in M4. It
+  won't be read from a policy by a model: one misreading would delete data for good.
+- **Questions are private** (owner, 2026-12-25): whoever asked, agents, admins and owners. This is
+  stricter than SPEC §2, which lets viewers/auditors read answers and evidence; how auditors get
+  that back is decided with tickets in M4.
 
 ## Alternatives considered
 - **Retry inside the request:** hides short hiccups, but the person waits, and a crash still loses all.

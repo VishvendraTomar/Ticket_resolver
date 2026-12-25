@@ -45,12 +45,13 @@ def upgrade() -> None:
             CONSTRAINT ck_questions_status
                 CHECK (status IN ('running', 'paused', 'done', 'failed')),
             CONSTRAINT ck_questions_input
-                CHECK (input IS NOT NULL OR status IN ('done', 'failed'))
+                CHECK (input IS NOT NULL OR status = 'done')
         );
         CREATE INDEX ix_questions_workspace_created ON questions (workspace_id, created_at DESC);
         CREATE INDEX ix_questions_unfinished ON questions (lease_until)
             WHERE status IN ('running', 'paused');
-        CREATE INDEX ix_questions_with_input ON questions (created_at) WHERE input IS NOT NULL;
+        CREATE INDEX ix_questions_forget ON questions (finished_at)
+            WHERE status = 'done' AND input IS NOT NULL;
 
         ALTER TABLE questions ENABLE ROW LEVEL SECURITY;
         ALTER TABLE questions FORCE ROW LEVEL SECURITY;
@@ -88,8 +89,8 @@ def upgrade() -> None:
             LANGUAGE sql STABLE SECURITY DEFINER
             SET search_path = pg_catalog, public AS
             $$ SELECT q.workspace_id, q.id FROM public.questions q
-               WHERE q.input IS NOT NULL AND q.created_at < p_before
-               ORDER BY q.created_at
+               WHERE q.status = 'done' AND q.input IS NOT NULL AND q.finished_at < p_before
+               ORDER BY q.finished_at
                LIMIT least(p_limit, 500) $$;
         REVOKE ALL ON FUNCTION app_stalled_questions(integer) FROM PUBLIC;
         REVOKE ALL ON FUNCTION app_expired_questions(timestamptz, integer) FROM PUBLIC;

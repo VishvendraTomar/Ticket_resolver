@@ -95,9 +95,9 @@ Accepted upload types: PDF, DOCX, HTML and Markdown. Uploads are capped at
 | Method | Path | Who | What |
 |--------|------|-----|------|
 | POST | `/v1/workspaces/{id}/retrieve` | any member | `{query, requester: {country?, state?, scope{}, event_date?}, limit?}`. Returns the policy text that applies to that person: `status` (`ok`, `needs_context`, `no_evidence`, or `only_overridden`: only a replaced rule answers, so a person must check), `check_override`, `clarify` (missing fields that would change the result), `hits`, `overridden` and a `trace` (`queries` searched, languages it couldn't translate into: `untranslated`). It finds text; it doesn't write an answer. With a reranker configured, text that doesn't help answer the question is dropped (`trace.reranked: true`); without one, `ok` doesn't mean the question is answered. 422 for an unknown country, state or scope value. The question is stored, and `question_id` finds it again. **503 `paused`** when a service is down: not a result, never "nothing found". It continues by itself; `error.details.question_id` says which one |
-| GET | `/v1/workspaces/{id}/questions?status=&limit=` | any member | Newest first. Status: `running`, `paused`, `done`, `failed` |
-| GET | `/v1/workspaces/{id}/questions/{question_id}` | any member | The question, every attempt at every step, and the result as it was given. `input` and `result` are null after 90 days |
-| POST | `/v1/workspaces/{id}/questions/{question_id}/continue` | any member | Continue at the step that stopped and return the result, like `/retrieve`. A finished question returns its stored result. 409 while someone is working on it |
+| GET | `/v1/workspaces/{id}/questions?status=&limit=` | whoever asked, agents, admins | Newest first. Status: `running`, `paused`, `done`, `failed` |
+| GET | `/v1/workspaces/{id}/questions/{question_id}` | whoever asked, agents, admins | The question, every attempt at every step, and the result as it was given. `input` and `result` are null a year after it was finished |
+| POST | `/v1/workspaces/{id}/questions/{question_id}/continue` | whoever asked, agents, admins | Continue at the step that stopped and return the result, like `/retrieve`. A finished question returns its stored result. 409 while someone is working on it |
 
 ## Outside /v1
 

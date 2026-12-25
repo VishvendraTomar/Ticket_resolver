@@ -50,14 +50,14 @@ async def list_questions(
     status: QuestionStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[QuestionOut]:
-    return await service.list_questions(session, access.workspace_id, status, limit)
+    return await service.list_questions(session, access, status, limit)
 
 
 @router.get("/questions/{question_id}", response_model=QuestionDetail, tags=["retrieval"])
 async def get_question(
     question_id: uuid.UUID, session: SessionDep, access: Access
 ) -> QuestionDetail:
-    return await service.question_detail(session, question_id)
+    return await service.question_detail(session, access, question_id)
 
 
 @router.post("/questions/{question_id}/continue", response_model=RetrieveOut, tags=["retrieval"])
@@ -65,6 +65,4 @@ async def continue_question(
     question_id: uuid.UUID, session: SessionDep, access: Access, tools: ToolsDep
 ) -> RetrieveOut:
     await session.commit()
-    return await service.continue_for_person(
-        get_sessionmaker(), access.workspace_id, question_id, tools
-    )
+    return await service.continue_for_person(get_sessionmaker(), access, question_id, tools)

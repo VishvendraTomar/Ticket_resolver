@@ -126,8 +126,9 @@ class Settings(BaseSettings):
     reranker_model: str = "gpt-5.6-luna"
     reranker_timeout_seconds: int = 30
 
-    # The text of questions, the person's facts and the results are removed after this.
-    question_retention_days: int = Field(default=90, ge=1)
+    # Finished questions lose their text, the person's facts and the result after this.
+    # Unfinished and failed ones are never touched. Per workspace and country: M4.
+    question_retention_days: int = Field(default=365, ge=1)
     openai_api_key: SecretStr | None = None
 
     @model_validator(mode="after")

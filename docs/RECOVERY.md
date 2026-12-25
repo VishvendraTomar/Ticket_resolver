@@ -184,5 +184,5 @@ the search before the country filter. Drawn with React Flow (a new dependency), 
 from its first day. The cost: answers come later.
 
 ## Open questions for the owner
-- How long do we keep the text of questions? Built with 90 days for everyone; per workspace if needed.
-- Who may continue a failed run? Built: editors for documents, any member for questions.
+- How long do we keep the text of questions? Decided 2026-12-25: one year after it was finished, never while unresolved; set per company and country by an admin in M4.
+- Who may continue a failed run? Built: editors for documents; for questions whoever asked, agents, admins and owners.

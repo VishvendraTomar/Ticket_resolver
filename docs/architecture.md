@@ -210,7 +210,7 @@ flowchart LR
 | section_refs | Cross-references ("see Annex B") | yes |
 | chunks | Text, context header, content hash, tsvector, denormalised filter fields | yes |
 | chunk_embeddings | One row per chunk × model | yes |
-| questions | The question, the facts sent with it, the day it was asked, status, tries, lease. Content removed after 90 days | yes |
+| questions | The question, the facts sent with it, the day it was asked, status, tries, lease. Content removed a year after it was finished | yes |
 | runs, run_steps | The logbook: every attempt at every step of a version or a question | yes |
 | job_failures | Dead-letter records for failed jobs | yes |
 
