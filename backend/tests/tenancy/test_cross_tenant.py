@@ -409,6 +409,13 @@ async def _b_question(client: AsyncClient, w: World) -> str:
     return str(r.json()["question_id"])
 
 
+async def case_map(client: AsyncClient, w: World) -> None:
+    await _b_question(client, w)
+    await _alice_404(client, "GET", [f"/v1/workspaces/{w.ws_b}/map"], headers=w.alice.headers)
+    a = (await client.get(f"/v1/workspaces/{w.ws_a}/map", headers=w.alice.headers)).json()
+    assert (a["questions"], a["documents"], a["passages_by_place"]) == ({}, {}, {})
+
+
 async def case_list_questions(client: AsyncClient, w: World) -> None:
     await _b_question(client, w)
     await _alice_404(client, "GET", [f"/v1/workspaces/{w.ws_b}/questions"], headers=w.alice.headers)
@@ -481,6 +488,7 @@ CASES: dict[tuple[str, str], Case] = {
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retry"): case_retry_version,
     ("GET", "/v1/workspaces/{workspace_id}/coverage"): case_get_coverage,
     ("POST", "/v1/workspaces/{workspace_id}/retrieve"): case_retrieve,
+    ("GET", "/v1/workspaces/{workspace_id}/map"): case_map,
     ("GET", "/v1/workspaces/{workspace_id}/questions"): case_list_questions,
     ("GET", "/v1/workspaces/{workspace_id}/questions/{question_id}"): case_get_question,
     (

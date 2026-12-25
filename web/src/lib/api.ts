@@ -95,6 +95,53 @@ export type StepAttempt = {
   started_at: string;
   finished_at: string | null;
 };
+/** Runs per step and status over the last `hours`; each run counts once per step. */
+export type MapOut = {
+  hours: number;
+  documents: Record<string, Record<string, number>>;
+  questions: Record<string, Record<string, number>>;
+  waiting_for_review: number;
+  waiting_for_publishing: number;
+  passages_by_place: Record<string, number>;
+};
+export type AskIn = {
+  query: string;
+  requester: {
+    country?: string;
+    state?: string;
+    scope: Record<string, string>;
+    event_date?: string;
+  };
+};
+export type Passage = {
+  chunk_id: string;
+  text: string;
+  document_title: string;
+  version_id: string;
+  jurisdiction_code: string;
+  heading_path: string[];
+};
+export type AskOut = {
+  question_id: string;
+  status: "ok" | "needs_context" | "no_evidence" | "only_overridden";
+  clarify: string[];
+  hits: Passage[];
+  overridden: Passage[];
+  check_override: boolean;
+};
+export type QuestionOut = {
+  id: string;
+  status: "running" | "paused" | "done" | "failed";
+  input: AskIn | null;
+  tries: number;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+};
+export type QuestionStep = Omit<StepAttempt, "step"> & {
+  step: "filter" | "translate" | "search" | "judge" | "decide";
+};
+export type QuestionDetail = QuestionOut & { steps: QuestionStep[]; result: AskOut | null };
 export type DocumentOut = {
   id: string;
   title: string;
@@ -320,6 +367,16 @@ export function createApi({ baseUrl, getToken, onUnauthorized, fetchImpl }: Opti
     steps: (id: string, versionId: string) =>
       request<StepAttempt[]>("GET", `${ws(id)}/versions/${encodeURIComponent(versionId)}/steps`),
     coverage: (id: string) => request<Coverage>("GET", `${ws(id)}/coverage`),
+    map: (id: string) => request<MapOut>("GET", `${ws(id)}/map`),
+    ask: (id: string, body: AskIn) => request<AskOut>("POST", `${ws(id)}/retrieve`, body),
+    questions: (id: string) => request<QuestionOut[]>("GET", `${ws(id)}/questions?limit=15`),
+    question: (id: string, questionId: string) =>
+      request<QuestionDetail>("GET", `${ws(id)}/questions/${encodeURIComponent(questionId)}`),
+    continueQuestion: (id: string, questionId: string) =>
+      request<AskOut>(
+        "POST",
+        `${ws(id)}/questions/${encodeURIComponent(questionId)}/continue`,
+      ),
   };
 }
 

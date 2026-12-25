@@ -106,6 +106,7 @@ class Applies(BaseModel):
     allowed_chunks: int
     chunks_without_embedding: int
     languages: list[str]
+    cuts: dict[str, int]  # passages left after each condition, in order
 
 
 async def applies(session: AsyncSession, asked: Asked) -> Applies:
@@ -118,6 +119,7 @@ async def applies(session: AsyncSession, asked: Asked) -> Applies:
         allowed_chunks=allowed,
         chunks_without_embedding=missing,
         languages=await repo.allowed_languages(session, asked.filter),
+        cuts=await repo.passages_after_each_cut(session, asked.filter),
     )
 
 

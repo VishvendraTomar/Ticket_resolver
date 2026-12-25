@@ -124,6 +124,9 @@ function Shell({ children }: { children: ReactNode }) {
             <Link href={`/w/${current.id}/documents`}>Documents</Link>
           </Button>
           <Button asChild variant="ghost" size="sm">
+            <Link href={`/w/${current.id}/map`}>Live map</Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
             <Link href={`/w/${current.id}/coverage`}>Coverage</Link>
           </Button>
           <Button asChild variant="ghost" size="sm">
@@ -132,7 +135,7 @@ function Shell({ children }: { children: ReactNode }) {
           <UserMenu />
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 p-6">{children}</main>
+      <main className="mx-auto w-full max-w-5xl flex-1 p-6 has-data-wide:max-w-7xl">{children}</main>
     </WorkspaceContext.Provider>
   );
 }

@@ -334,6 +334,7 @@ async def _filter(held: Held, asked: retrieval.Asked) -> tuple[retrieval.Applies
             summary = {
                 "places": asked.context.chain,
                 "event_date": asked.context.event_date.isoformat(),
+                "cuts": applies.cuts,
                 "chunks": applies.allowed_chunks,
                 "without_embedding": applies.chunks_without_embedding,
                 "languages": applies.languages,

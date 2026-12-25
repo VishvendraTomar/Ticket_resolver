@@ -260,7 +260,12 @@ It comes before the rest of M3 and moves parts of M4 and M6 forward.
   outage answers 503 `paused` instead of a bare 500, and the question continues at the step that stopped,
   by itself or with `/questions/{id}/continue`. Tried with real processes: the API was killed during the
   search, and the worker finished the question.
-- **Step 3, the live map: next**, after the owner's go-ahead. Then breaking it on purpose with the golden set (4).
+- **Questions are private, and never deleted while unresolved (2026-12-25).** Finished ones keep their
+  text for a year. A period per company and country, set by an admin, comes with tickets in M4.
+- **Step 3, the live map: done (2026-12-25).** `/w/{id}/map`, `app/runs/overview.py`, failure-modes/map.md.
+  Tried in the browser: a question moving through the steps, an outage and "Continue", a lost connection.
+- **Step 4: next.** Switches that break a step, and the golden set (~60 questions) with "where did the clause
+  disappear?".
 - Not run yet: the Docker images. CI builds them only for `main` and pull requests, and this
   branch has no pull request.
 

@@ -56,6 +56,7 @@ for final answers (M4). Full list in [gaps.md](gaps.md) §3.
 | Component | File |
 |-----------|------|
 | The logbook, continuing after a failure | [failure-modes/runs.md](failure-modes/runs.md) |
+| The live map | [failure-modes/map.md](failure-modes/map.md) |
 | Tenancy, auth, identity, build | [failure-modes/tenancy.md](failure-modes/tenancy.md) |
 | Ingestion (upload, jobs, versions, publish) | [failure-modes/ingestion.md](failure-modes/ingestion.md) |
 | Parsing and OCR | [failure-modes/parsing.md](failure-modes/parsing.md) |

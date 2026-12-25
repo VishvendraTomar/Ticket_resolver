@@ -58,11 +58,12 @@ export function useQuery<T>(key: string | null, fetcher: () => Promise<T>): Quer
       (data) => !cancelled && setResult({ key, version, data }),
       (e: unknown) =>
         !cancelled &&
-        setResult({
+        setResult((last) => ({
           key,
           version,
+          data: last.key === key ? last.data : undefined, // old, with the error beside it
           error: e instanceof ApiError ? e : new ApiError(0, "error", String(e)),
-        }),
+        })),
     );
     return () => {
       cancelled = true;

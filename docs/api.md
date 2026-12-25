@@ -99,6 +99,12 @@ Accepted upload types: PDF, DOCX, HTML and Markdown. Uploads are capped at
 | GET | `/v1/workspaces/{id}/questions/{question_id}` | whoever asked, agents, admins | The question, every attempt at every step, and the result as it was given. `input` and `result` are null a year after it was finished |
 | POST | `/v1/workspaces/{id}/questions/{question_id}/continue` | whoever asked, agents, admins | Continue at the step that stopped and return the result, like `/retrieve`. A finished question returns its stored result. 409 while someone is working on it |
 
+## Live map (`runs.py`)
+
+| Method | Path | Who | What |
+|--------|------|-----|------|
+| GET | `/v1/workspaces/{id}/map` | any member | Counts only: runs per step and status over the last 24 hours, versions waiting for a person, published passages by place |
+
 ## Outside /v1
 
 | Path | Purpose |

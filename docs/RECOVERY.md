@@ -175,7 +175,7 @@ the search before the country filter. Drawn with React Flow (a new dependency), 
 |---|---|---|
 | 1 ✓ | Logbook for the document line; fixes the stuck documents; embeddings saved batch by batch | Kill it midway and it continues |
 | 2 ✓ | Logbook for the question line as it is today; a clear "paused" instead of a 500; continue | Same for questions |
-| 3 | Live map and passage counts | The n8n-like screen |
+| 3 ✓ | Live map and passage counts | The n8n-like screen |
 | 4 | Break switches, and the golden set (already planned) with "where did the clause disappear?" | A table of what breaks where |
 | 5 | Back to the plan: stored profiles, rest of M3, then M4 with answers, checks and handoff in the same logbook | New boxes on the map |
 | M6 | Handoff trends, agents' edits, alarms | The health screen, complete |

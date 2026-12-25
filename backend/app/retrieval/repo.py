@@ -64,6 +64,22 @@ def allowed(f: Filter) -> list[ColumnElement[bool]]:
     ]
 
 
+async def passages_after_each_cut(session: AsyncSession, f: Filter) -> dict[str, int]:
+    """For the map: the same conditions as `allowed()`, one after the other."""
+    workspace, published, place, starts, ends, scope = allowed(f)
+    row = (
+        await session.execute(
+            select(
+                func.count().label("published"),
+                func.count().filter(place).label("place"),
+                func.count().filter(place, starts, ends).label("date"),
+                func.count().filter(place, starts, ends, scope).label("scope"),
+            ).where(workspace, published)
+        )
+    ).one()
+    return dict(row._mapping)
+
+
 async def count_allowed(session: AsyncSession, f: Filter, model: str) -> tuple[int, int]:
     """(allowed chunks, those without a vector for this model)."""
     row = (

@@ -23,3 +23,14 @@ class StepOut(BaseModel):
     error: str | None
     started_at: datetime
     finished_at: datetime | None
+
+
+class MapOut(BaseModel):
+    """How many runs are where. Per step: status → runs, counting each run's last attempt."""
+
+    hours: int  # the period the counts cover
+    documents: dict[str, dict[str, int]]
+    questions: dict[str, dict[str, int]]
+    waiting_for_review: int  # now, whatever their age
+    waiting_for_publishing: int
+    passages_by_place: dict[str, int]  # published, by jurisdiction code

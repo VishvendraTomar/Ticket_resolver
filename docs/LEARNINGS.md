@@ -186,7 +186,26 @@ identical as text, so similarity can't separate them.
 - **Lesson:** tests prove that we built what we decided, not that we decided well. Explaining a rule in
   plain words to someone who will live with it is a different test.
 
+### 11. A map of what the system really does (2026-12-25, failure-modes/map.md)
+- **Problem:** the owner wants to see, like in n8n, what happens to a document or a question.
+- **Options:** n8n itself (it would have to *run* the steps, and leases, tenant isolation and "continue"
+  would move there); Langfuse (good for developers, shows model calls, not "which country was cut");
+  our own screen over the logbook.
+- **Chose:** our own screen with React Flow. The data was already saved for continuing after failures, so the map
+  needed one new query (counts per step) and one more number per cut. It polls every 2 seconds;
+  a push connection would be faster and is one more thing that can break.
+- **Looking at it showed what tests didn't:**
+  1. The lines between the boxes vanished when a run was selected. 36 tests were green.
+  2. "These policies apply (worker type)" was the answer to a question where the German rule had been
+     *cut*, because the worker type wasn't given. Correct data, dangerous words. It now warns.
+  3. In one run, search found 17 passages and the judge kept 0. One look says which step to fix. (That
+     judge was a stand-in for testing.)
+- **Lesson:** save what each step decided, not only its result. Recovery, the map and later the numbers
+  about handoffs all read the same rows.
+
 ## Known problems, worst first
+0. A question can return `ok` and still miss a fact that would change the answer (`clarify`). The map warns.
+   M4 must ask first, or treat such an answer as incomplete.
 1. "USA: do A. All other locations: do B" in one paragraph is found but can't be split on screen.
    Splits also have to be repeated for each new version.
 2. The caller must send the right facts about the person every time. There are no stored profiles
