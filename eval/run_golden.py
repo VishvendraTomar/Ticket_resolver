@@ -62,6 +62,7 @@ class Result:
     unjudged: bool = False  # passages were returned that no judge has seen
     untranslated: bool = False
     tokens: int = 0
+    choice: int = 0  # passages left after the filter
     seconds: float = 0.0
 
 
@@ -117,6 +118,7 @@ async def ask(demo: demo_m2.Demo, case: Case, passages: list[Passage]) -> Result
     out.unjudged = bool(r["hits"]) and not r["trace"]["reranked"]
     out.untranslated = bool(r["trace"]["untranslated"])
     out.tokens = r["trace"]["reranker_input_tokens"] + r["trace"]["reranker_output_tokens"]
+    out.choice = r["trace"]["allowed_chunks"]
     for hit in r["hits"]:
         out.breaches += breaches(case, hit)
 
@@ -180,6 +182,7 @@ def report(results: list[Result]) -> str:
     lost = Counter(stage for r in with_rules for stage in r.lost)
     unknown = sum(len(r.case.rules or []) for r in with_rules if r.failed)
     times = sorted(r.seconds for r in results)
+    choice = sorted(r.choice for r in results)
     out = [
         "# Golden set: Northwind",
         "",
@@ -193,6 +196,8 @@ def report(results: list[Result]) -> str:
         f"{percent(rules - unknown - sum(lost.values()), rules)} |",
         f"| Mean reciprocal rank (1 = always first) | "
         f"{sum(1 / r.rank for r in with_rules if r.rank) / max(len(with_rules), 1):.2f} |",
+        # Below 50 the judge reads everything, so the score says nothing about the search (#15).
+        f"| Passages to choose from, middle / most | {choice[len(choice) // 2]} / {choice[-1]} |",
         f"| Passages that don't apply to the person | {sum(len(r.breaches) for r in results)} |",
         f"| No result (a service failed) | {sum(r.failed for r in results)} |",
         f"| Judge was down | {sum(r.unjudged for r in results) if judge != 'none' else '(none)'} |",

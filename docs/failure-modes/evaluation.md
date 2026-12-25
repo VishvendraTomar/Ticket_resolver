@@ -22,6 +22,7 @@ by the judge → shown. The first stage without it is the one to fix.
 | 7 | "Today" moves, and answers change by themselves | — | Every case has a date; without one of its own it uses 2026-12-01 | `test_golden.py::test_every_case_has_a_date` |
 | 8 | Nobody knows what produced a number | — | The report names models, golden set fingerprint and commit | `test_golden_run.py` |
 | 9 | A model was down during the run, and its misses count as bad quality | `reranked`, `untranslated`, failed requests | Counted in the report: such a run says nothing about quality | `test_golden_run.py::test_report_says_when_a_service_was_down` |
+| 15 | The set is too easy for a step, so a good score proves nothing about it | Run it with that step on `nonsense`: the score must fall. The report shows how many passages there are to choose from | Known for Northwind: at most 18, all read by the judge. It tests the filter and the judge, **not** the search or the translation | by hand, eval/reports/m3-broken-steps.md |
 
 ## Break switches
 
