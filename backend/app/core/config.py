@@ -131,6 +131,15 @@ class Settings(BaseSettings):
     question_retention_days: int = Field(default=365, ge=1)
     openai_api_key: SecretStr | None = None
 
+    # A file with lines like "search=down": break a step on purpose (app/providers/breaker.py).
+    break_file: Path | None = None
+
+    @model_validator(mode="after")
+    def _guard_break_file(self) -> Settings:
+        if self.break_file and self.environment not in (Environment.LOCAL, Environment.TEST):
+            raise ValueError("BREAK_FILE is only allowed when ENVIRONMENT is local or test")
+        return self
+
     @model_validator(mode="after")
     def _guard_reranker(self) -> Settings:
         if self.reranker_provider is RerankerProvider.OPENAI:

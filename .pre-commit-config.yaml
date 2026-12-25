@@ -11,17 +11,17 @@ repos:
         files: '(^|/)\.env$'
 
       - id: ruff
-        name: ruff (backend, seed)
+        name: ruff (backend, seed, eval)
         language: system
-        entry: bash -c 'cd backend && uv run --frozen ruff check . ../seed'
-        files: '^(backend|seed)/.*\.py$'
+        entry: bash -c 'cd backend && uv run --frozen ruff check . ../seed ../eval'
+        files: '^(backend|eval|seed)/.*\.py$'
         pass_filenames: false
 
       - id: ruff-format
-        name: ruff format (backend, seed)
+        name: ruff format (backend, seed, eval)
         language: system
-        entry: bash -c 'cd backend && uv run --frozen ruff format --check . ../seed'
-        files: '^(backend|seed)/.*\.py$'
+        entry: bash -c 'cd backend && uv run --frozen ruff format --check . ../seed ../eval'
+        files: '^(backend|eval|seed)/.*\.py$'
         pass_filenames: false
 
       - id: mypy

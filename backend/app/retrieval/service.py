@@ -10,6 +10,7 @@ Not here yet (rest of M3): the rest of query understanding, calibrated evidence 
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections import defaultdict
@@ -42,6 +43,7 @@ from app.tenancy.models import Workspace
 # A missing value "matters" if one of this many top results depends on it.
 CLARIFY_TOP = 3
 RERANK_TOP = 50  # SPEC §9.5
+JUDGE_TIMEOUT_SECONDS = 30.0  # someone is waiting; then continue without the judge
 
 log = logging.getLogger(__name__)
 
@@ -221,9 +223,10 @@ async def judge(reranker: Reranker, query: str, hits: list[Hit]) -> Judged | Non
         for h in hits
     ]
     try:
-        result = await reranker.rerank(query, passages)
-    except RerankerError as exc:
-        log.warning("reranker failed, keeping the search order: %s", exc)
+        async with asyncio.timeout(JUDGE_TIMEOUT_SECONDS):
+            result = await reranker.rerank(query, passages)
+    except (RerankerError, TimeoutError) as exc:
+        log.warning("reranker failed, keeping the search order: %s", str(exc) or "too slow")
         return None
     return Judged(
         scores={h.chunk_id: s for h, s in zip(hits, result.scores, strict=True)},
@@ -250,6 +253,13 @@ class Pick(BaseModel):
     links: list[Link] = []
 
 
+class Considered(BaseModel):
+    """A passage the search found. `kept` is false when the judge dropped it."""
+
+    chunk_id: uuid.UUID
+    kept: bool
+
+
 class Outcome(BaseModel):
     """What was returned and why: ids, not copies of the text (runs.md #23)."""
 
@@ -260,6 +270,7 @@ class Outcome(BaseModel):
     overridden: list[Pick]
     check_override: bool
     trace: RetrieveTrace
+    considered: list[Considered] = []  # to see later where a rule disappeared (journey.py)
 
 
 def unknown_country(asked: Asked) -> Outcome:
@@ -300,6 +311,7 @@ async def decide(
     )
     applicable, overridden = _by_force(hits)
     check_override = False
+    considered = [Considered(chunk_id=h.chunk_id, kept=True) for h in hits]
     if judged is not None:
         trace.reranked, trace.reranker_model = True, judged.model
         trace.reranker_input_tokens = judged.input_tokens
@@ -312,6 +324,8 @@ async def decide(
             key=lambda h: -(h.relevance or 0),
         )
         applicable, _ = _by_force(relevant)
+        kept = {h.chunk_id for h in relevant}
+        considered = [Considered(chunk_id=h.chunk_id, kept=h.chunk_id in kept) for h in hits]
         # Best first, so a replaced rule on top fits strictly better than any rule in force.
         check_override = _best(relevant) > _best(applicable)
     applicable, overridden = applicable[:limit], overridden[:limit]
@@ -347,6 +361,7 @@ async def decide(
         overridden=[pick(h) for h in overridden],
         check_override=check_override,
         trace=trace,
+        considered=considered,
     )
 
 

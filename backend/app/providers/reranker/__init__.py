@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from app.core.config import RerankerProvider, get_settings
+from app.providers import breaker
 from app.providers.reranker.base import Reranker
 
 
@@ -16,8 +17,9 @@ def get_reranker() -> Reranker | None:
     from app.providers.reranker.openai import OpenAIReranker
 
     assert settings.openai_api_key  # enforced by settings validation
-    return OpenAIReranker(
+    judge = OpenAIReranker(
         model=settings.reranker_model,
         api_key=settings.openai_api_key.get_secret_value(),
         timeout=settings.reranker_timeout_seconds,
     )
+    return breaker.BreakableReranker(judge, settings.break_file) if settings.break_file else judge

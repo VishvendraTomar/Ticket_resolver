@@ -62,8 +62,8 @@ jobs:
 
       - name: Ruff
         run: |
-          uv run --frozen ruff check . ../seed
-          uv run --frozen ruff format --check . ../seed
+          uv run --frozen ruff check . ../seed ../eval
+          uv run --frozen ruff format --check . ../seed ../eval
 
       - name: Mypy
         run: uv run --frozen mypy app workers
