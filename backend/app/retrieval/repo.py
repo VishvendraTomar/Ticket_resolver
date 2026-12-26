@@ -29,6 +29,9 @@ from app.knowledge.models import (
 from app.retrieval.fusion import SearchText
 
 CANDIDATES = 50  # per ranked list
+# A word is rare if it is in at most this many passages, or this share of them.
+RARE_PASSAGES = 3
+RARE_SHARE = 0.01
 
 
 @dataclass(frozen=True)
@@ -140,13 +143,33 @@ async def vector_ranking(
 
 
 async def keyword_ranking(session: AsyncSession, f: Filter, query: SearchText) -> list[uuid.UUID]:
-    """Any query word may match (OR), stemmed in each document's own language."""
-    all_words = cast(func.plainto_tsquery(Chunk.ts_config, query.text), Text)
-    any_word = cast(func.nullif(func.replace(all_words, " & ", " | "), ""), TSQUERY)
+    """Passages with the question's rare words: names and codes ("COBRA", "§ 13").
+
+    Rare among the passages this person may see. Common words ("day", "pay") match by accident,
+    and in rank fusion such a match counts as much as one by meaning (ADR-0015).
+    """
+    pool = (
+        select(Chunk.id, Chunk.tsv, Chunk.ts_config)
+        .where(*allowed(f), *_in_language(query))
+        .cte("pool")
+        .prefix_with("MATERIALIZED")
+    )
+    configs = select(pool.c.ts_config).distinct().subquery()
+    lexemes = func.tsvector_to_array(func.to_tsvector(configs.c.ts_config, query.text))
+    words = select(configs.c.ts_config, func.unnest(lexemes).label("word")).subquery()
+    is_word = cast(func.quote_literal(words.c.word), TSQUERY)
+    matches = (
+        select(pool.c.id, func.count().over(partition_by=words.c.word).label("passages"))
+        .join(words, words.c.ts_config == pool.c.ts_config)
+        .where(pool.c.tsv.bool_op("@@")(is_word))
+        .subquery()
+    )
+    size = select(func.count()).select_from(pool).scalar_subquery()
     stmt = (
-        select(Chunk.id)
-        .where(*allowed(f), *_in_language(query), Chunk.tsv.bool_op("@@")(any_word))
-        .order_by(func.ts_rank(Chunk.tsv, any_word, 1).desc(), Chunk.id)
+        select(matches.c.id)
+        .where(matches.c.passages <= func.greatest(RARE_PASSAGES, size * RARE_SHARE))
+        .group_by(matches.c.id)
+        .order_by(func.sum(1.0 / matches.c.passages).desc(), matches.c.id)
         .limit(CANDIDATES)
     )
     return list((await session.scalars(stmt)).all())

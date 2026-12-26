@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import uuid
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -12,6 +13,9 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.core.db import get_sessionmaker, set_context
+from app.retrieval import repo
+from app.retrieval.fusion import SearchText
 from tests.conftest import Person, World
 from tests.knowledge.helpers import add_version, confirm, rows, unique_md, upload
 
@@ -207,6 +211,26 @@ async def test_question_words_missing_from_the_policy_do_not_block_keywords(
     await rows(app_engine, kb.ws, "DELETE FROM chunk_embeddings RETURNING 1")  # keywords only
     r = await kb.ask("Hello, could someone please confirm my annual leave?", country="DE")
     assert titles(r) == {"Germany"}
+
+
+async def test_only_rare_words_count_as_keywords(kb: KB) -> None:
+    """ "days" is everywhere and says nothing; "COBRA" is in one passage and says everything."""
+    for i in range(5):
+        await kb.add(f"Leave {i}", leave(20 + i), "DE")
+    await kb.add("Leaving", "## 1. Leaving\n\n1.1 COBRA lasts for 60 days.", "DE")
+    f = repo.Filter(uuid.UUID(kb.ws), ["DE", "EU", "GLOBAL"], date(2026, 3, 1), {})
+
+    async def found(question: str) -> list[str]:
+        async with get_sessionmaker()() as session, session.begin():
+            await set_context(session, workspace_id=uuid.UUID(kb.ws))
+            ids = await repo.keyword_ranking(session, f, SearchText(question))
+            chunks = await repo.chunks_by_id(session, ids)
+            return [chunks[i].text for i in ids]
+
+    assert await found("How many days?") == []
+    (only,) = await found("How many days does COBRA last?")
+    assert "COBRA" in only
+    assert await found("???") == []
 
 
 async def test_glossary_bridges_vocabulary(kb: KB, app_engine: AsyncEngine) -> None:

@@ -51,3 +51,25 @@
 {"id": "no_policy-4", "kind": "no_policy", "place": "DE", "question": "Kann ich über die Firma ein Fahrrad leasen?", "rules": []}
 {"id": "no_policy-5", "kind": "no_policy", "place": "FR", "question": "Y a-t-il une crèche d'entreprise pour mes enfants ?", "rules": []}
 {"id": "no_policy-6", "kind": "no_policy", "place": "GB", "question": "How do I join a trade union?", "rules": []}
+{"id": "name_or_code-1", "kind": "name_or_code", "place": "US-CA", "question": "When will I get my W-2 after leaving?", "rules": [{"doc": "gitlab-offboarding", "quote": "I want to be sure your W-2 gets to you at the end"}]}
+{"id": "name_or_code-2", "kind": "name_or_code", "place": "US-CA", "question": "EDD unemployment insurance", "rules": [{"doc": "gitlab-offboarding", "quote": "in CA: EDD"}]}
+{"id": "name_or_code-3", "kind": "name_or_code", "place": "GB", "question": "chubb claim address", "rules": [{"doc": "gitlab-benefits", "quote": "Chubb NA Accident & Health"}]}
+{"id": "name_or_code-4", "kind": "name_or_code", "place": "IN", "question": "What is HealthKick?", "rules": [{"doc": "gitlab-benefits", "quote": "Contact HealthKick support"}]}
+{"id": "name_or_code-5", "kind": "name_or_code", "place": "GB", "question": "Can I expense MilkStork?", "rules": [{"doc": "gitlab-expenses", "quote": "such as MilkStork"}]}
+{"id": "name_or_code-6", "kind": "name_or_code", "place": "GB", "question": "ISOS app", "rules": [{"doc": "gitlab-benefits", "quote": "Download the ISOS emergency app"}]}
+{"id": "name_or_code-7", "kind": "name_or_code", "place": "IN", "question": "NordLayer or my own VPN?", "rules": [{"doc": "gitlab-expenses", "quote": "should use NordLayer"}]}
+{"id": "name_or_code-8", "kind": "name_or_code", "place": "IN", "question": "PRAN form for the pension", "rules": [{"doc": "gitlab-relocation", "quote": "submit your PRAN via this form"}]}
+{"id": "name_or_code-9", "kind": "name_or_code", "place": "NL", "question": "How do I get a BSN?", "rules": [{"doc": "gitlab-relocation", "quote": "application for a BSN Number"}]}
+{"id": "name_or_code-10", "kind": "name_or_code", "place": "NL", "question": "30% ruling", "rules": [{"doc": "gitlab-relocation", "quote": "30% Ruling Questionnaire"}]}
+{"id": "name_or_code-11", "kind": "name_or_code", "place": "IN", "question": "What does C2C mean on my contract?", "rules": [{"doc": "gitlab-employment", "quote": "C2C means"}]}
+{"id": "name_or_code-12", "kind": "name_or_code", "place": "GB", "question": "Is P6 above M3?", "rules": [{"doc": "gitlab-compensation", "quote": "P4 Senior, M3 Manager, P6 Principal"}]}
+{"id": "name_or_code-13", "kind": "name_or_code", "place": "AE", "question": "I'm employed through an EOR and resigned. What about my visa?", "rules": [{"doc": "gitlab-offboarding", "quote": "their visa must be cancelled by the company"}]}
+{"id": "name_or_code-14", "kind": "name_or_code", "place": "US-CA", "question": "COBRA", "rules": [{"doc": "gitlab-offboarding", "quote": "Consolidated Omnibus Budget Reconciliation Act"}]}
+{"id": "name_or_code-15", "kind": "name_or_code", "place": "US-CA", "question": "ppaca marketplace deadline", "rules": [{"doc": "gitlab-offboarding", "quote": "Patient Protection and Affordable Care Act"}]}
+{"id": "name_or_code-16", "kind": "name_or_code", "place": "GB", "question": "piaa amendment", "rules": [{"doc": "gitlab-contracts", "quote": "we have created an amendment to the PIAA agreement"}]}
+{"id": "name_or_code-17", "kind": "name_or_code", "place": "DE", "question": "Was steht in § 13 BUrlG?", "rules": [{"doc": "de-burlg-de", "quote": "kann in Tarifverträgen abgewichen werden"}]}
+{"id": "name_or_code-18", "kind": "name_or_code", "place": "DE", "question": "§ 9 EntgFG", "rules": [{"doc": "de-entgfg-de", "quote": "infolge einer Maßnahme der medizinischen Vorsorge oder Rehabilitation, die ein Träger"}]}
+{"id": "name_or_code-19", "kind": "name_or_code", "place": "FR", "question": "congés payés BTP", "rules": [{"doc": "fr-conges", "quote": "entreprises des secteurs du BTP"}]}
+{"id": "name_or_code-20", "kind": "name_or_code", "place": "FR", "question": "article L3141-10", "rules": [{"doc": "fr-conges", "quote": "article L3141-10"}]}
+{"id": "name_or_code-21", "kind": "name_or_code", "place": "US-CA", "question": "Lab. Code 246.5", "rules": [{"doc": "us-ca-sick", "quote": "Lab. Code § 246.5"}]}
+{"id": "name_or_code-22", "kind": "name_or_code", "place": "GB", "question": "HMRC dispute team contact", "rules": [{"doc": "gb-ssp", "quote": "contact the HMRC Statutory Payment Disputes Team"}]}

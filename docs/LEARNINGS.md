@@ -250,6 +250,16 @@ identical as text, so similarity can't separate them.
 - **Lesson:** two good ideas (word search, translation) can each look useful only because of the other. Measure
   each alone.
 
+### 14. Word search: keep the rare words, drop the rest (2026-12-26, ADR-0015)
+- **Question:** is word search worth keeping? We wrote 22 questions with names and codes, where it should win.
+- **Result (69 questions):** all words 53, meaning only 67, meaning + rare words 69. Now built.
+- **Why it works:** "COBRA" is in one passage and says everything. "Days" is everywhere and says nothing.
+- **Surprise:** search by meaning handles most codes alone. We expected it to fail there.
+- **Price:** the right rule is 1st less often than by meaning alone. The judge can repair order, not absence.
+- **Test we didn't run:** translation with the new search. Without it we are already at 69 of 69, so paying for the
+  answer would have changed nothing.
+- **Lesson:** decide what a result would change before paying for the test.
+
 ## Known problems, worst first
 0. A question can return `ok` and still miss a fact that would change the answer (`clarify`). The map warns.
    M4 must ask first, or treat such an answer as incomplete.
@@ -261,8 +271,8 @@ identical as text, so similarity can't separate them.
 3. The publish screen can't set or end an override; only the API can.
 4. Token counts are wrong for Japanese (3,405 characters counted as 333 tokens), so the size guard
    doesn't protect there, and word search finds nothing.
-5. Word search treats all words as equally important ("days" counts as much as "bereavement").
-6. Word search pushes the right rule down (log, step 13). To decide after questions with names and codes.
+5. Whether questions still need translating is open: search by meaning works without it (log, step 14).
+6. The large test set is now too easy for the search (69 of 69). It needs harder questions.
 7. A date in the text of a question ("my trip on 12 May") is ignored; today's rule is used.
 8. We ask for facts that don't change the answer: the question back is decided before the judge has looked.
 

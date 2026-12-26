@@ -275,7 +275,9 @@ def guard_spending(app: Any, saved: saving.SavedAnswers) -> None:
             raise SystemExit("BREAK_FILE with real models makes new calls: add --paid")
         return
     embedder = saving.SavingEmbedder(get_embedder(), saved)
-    llm = saving.SavingLLM(get_llm(), saved, s.llm_small_model)
+    llm = get_llm()
+    if s.llm_provider == "vertex":  # a stand-in's answers must not be saved as the model's
+        llm = saving.SavingLLM(llm, saved, s.llm_small_model)
     app.dependency_overrides[get_embedder] = lambda: embedder
     app.dependency_overrides[get_llm] = lambda: llm
     judge = get_reranker()

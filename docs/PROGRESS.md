@@ -11,7 +11,7 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 | Failure-mode notes | `docs/failure-modes/context.md`, `retrieval.md`, `precedence.md` | — |
 | Requester context: country, state, scope, event date; jurisdiction chain | `app/context` | `test_context.py` |
 | Hard filter in SQL: workspace, published, chain, scope, date | `app/retrieval/repo.py::allowed` | compared with an independent check for 84 requesters; deliberately breaking the country, date, scope or link filter fails the tests |
-| Vector (exact) + keyword search, glossary synonyms, RRF, parent section, one reference hop | `app/retrieval` | `test_retrieval.py`, `test_fusion.py` |
+| Vector (exact) + keyword search (rare words only, ADR-0015), glossary synonyms, RRF, parent section, one reference hop | `app/retrieval` | `test_retrieval.py`, `test_fusion.py` |
 | Precedence: `supersedes` sets a rule aside visibly; `supplements` keeps both | `repo.py::overrides` | `test_retrieval.py` |
 | Asks for a missing state or worker type only when it would change the result | `service.py::_what_matters` | `test_retrieval.py` |
 | `POST /v1/workspaces/{id}/retrieve` | `app/api/v1/retrieval.py` | cross-tenant case |
@@ -28,7 +28,7 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 2. Rest of query understanding with the small model: topic, sub-questions, rewrites, event date.
 3. Requesters table with dated history; work location vs contracting entity per topic.
 4. HNSW with iterative scan for large workspaces (search is exact today).
-5. Golden set: v0 built (65 cases). v0 of a large set too (53). The ablation with the judge is missing (costs money). Vertex is connected; the Cohere key is still needed.
+5. Golden set: v0 built (65 cases). v0 of a large set too (75). The ablation with the judge is missing (costs money). Vertex is connected; the Cohere key is still needed.
 
 ### Found with real policies (2026-12-23)
 Fixed: files with accented letters refused at random (`uploads.py`); web menus indexed as
@@ -275,7 +275,7 @@ It comes before the rest of M3 and moves parts of M4 and M6 forward.
   [comparison](../eval/reports/real-search-comparison.md). Tables too big to embed are cut between rows (ADR-0014).
 - **Paid models: ask first.** Half of the Vertex cap is used (2026-12-26). `run_golden.py` only uses saved answers
   unless `--paid` is given.
-- **Step 5: next.** Suggested order: questions with names and codes, then decide about word search; the date from the question's text; ask back only if the judge says the missing fact matters;
+- **Step 5: next.** Word search decided (rare words only, 69 of 69). Then: does the owner want translation switched off?; the date from the question's text; ask back only if the judge says the missing fact matters;
   requesters with history.
 
 The worker now needs `-B` and the queue `resolution` (see CLAUDE.md), or stopped work waits for the button.
