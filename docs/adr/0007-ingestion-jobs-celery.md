@@ -1,6 +1,6 @@
 # ADR-0007: Ingestion jobs on Celery (Redis), async code inside sync tasks
 
-- Status: Accepted
+- Status: Accepted; leases, retries and recovery changed by ADR-0012
 - Date: 2026-11-25
 - Implements: SPEC §4 (Celery + Redis), PLAN §4.12
 

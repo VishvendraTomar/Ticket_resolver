@@ -170,7 +170,7 @@ export default function DocumentsPage() {
                     {d.latest_version && (
                       <span className="flex items-center gap-2">
                         v{d.latest_version.version_number}
-                        <VersionStatusBadge status={d.latest_version.status} />
+                        <VersionStatusBadge version={d.latest_version} />
                       </span>
                     )}
                   </TableCell>

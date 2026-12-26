@@ -12,11 +12,13 @@ from app.core.config import get_settings
 from app.core.db import make_engine
 from app.core.models import Base
 from app.knowledge import models as _knowledge_models  # noqa: F401  (registers tables)
+from app.questions import models as _questions_models  # noqa: F401  (registers tables)
+from app.runs import models as _runs_models  # noqa: F401  (registers tables)
 from app.tenancy import models as _tenancy_models  # noqa: F401  (registers tables)
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

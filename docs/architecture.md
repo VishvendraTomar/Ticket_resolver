@@ -54,7 +54,7 @@ app/
   core/        settings, async engine + RLS context, JSON logging, errors, token estimate
   tenancy/     workspaces, users, memberships, roles, the workspace-access dependency
   knowledge/   jurisdictions, topics, scope fields, glossary, documents, versions,
-               publish/retire, coverage, uploads
+               publish/end/withdraw, coverage, uploads
   ingestion/   pipeline, sectioning, chunking, cross-references, context headers, tagging
   providers/   auth, storage, parser, embeddings, llm: each has base.py (Protocol),
                fake.py, and a vendor implementation
@@ -128,7 +128,7 @@ sequenceDiagram
 |------------|-----|
 | Manage members | owner, admin (only an owner grants or touches the owner role; the last owner can't leave or be demoted) |
 | Topics, scope fields | owner, admin |
-| Documents, versions, tags, publish, retire, retry, glossary, job failures | owner, admin, policy_editor |
+| Documents, versions, tags, publish, end, withdraw, retry, glossary, job failures | owner, admin, policy_editor |
 | Restricted policy editor | limited to `memberships.jurisdiction_codes` (and their descendants) |
 | Read the knowledge base and coverage | every member |
 
@@ -157,11 +157,13 @@ flowchart LR
 
 - **Two status fields on a version:**
   - `pipeline_status`: queued → parsing → tagging → awaiting_review → embedding → ready, or failed;
-  - `status`: draft → published → retired.
-- **Jobs** are idempotent and keyed by version id. A job claims a lease
-  (`pipeline_run_id`, `pipeline_lease_until`), does slow work outside any
-  transaction, and writes only if it still holds the lease. Retries use
-  backoff. A final failure lands in `job_failures` (the dead-letter table),
+  - `status`: draft → published → retired (withdrawn). A policy that ended stays published, with an end date (ADR-0011).
+- **Jobs** are keyed by version id and continue where they stopped (ADR-0012):
+  each step (read, split, tag, embed) is recorded in `run_steps`, and finished
+  ones are reused. A job claims a two-minute lease (`pipeline_run_id`,
+  `pipeline_lease_until`), renews it while it runs, does slow work outside any
+  transaction, and writes only if it still holds the lease. A check every
+  minute queues documents whose worker died. Retries use backoff. A final failure lands in `job_failures` (the dead-letter table),
   and editors can retry from the UI.
 - **Tag suggestions are never published automatically.** Publishing requires
   confirmed tags, a jurisdiction and an effective-from date. The database
@@ -208,6 +210,8 @@ flowchart LR
 | section_refs | Cross-references ("see Annex B") | yes |
 | chunks | Text, context header, content hash, tsvector, denormalised filter fields | yes |
 | chunk_embeddings | One row per chunk × model | yes |
+| questions | The question, the facts sent with it, the day it was asked, status, tries, lease. Content removed a year after it was finished | yes |
+| runs, run_steps | The logbook: every attempt at every step of a version or a question | yes |
 | job_failures | Dead-letter records for failed jobs | yes |
 
 Indexes worth knowing about:
@@ -244,7 +248,7 @@ set; otherwise it shows a development sign-in with a yellow banner.
 | `/w/[workspaceId]/members` | Members: add, change role, remove |
 | `/w/[workspaceId]/documents` | Documents list and upload |
 | `/w/[workspaceId]/documents/[documentId]` | Document versions, add version |
-| `/w/[workspaceId]/versions/[versionId]` | Parse report, sections, tag form, overrides, publish / retire / retry |
+| `/w/[workspaceId]/versions/[versionId]` | Parse report, sections, tag form, overrides, publish / end / withdraw / retry |
 | `/w/[workspaceId]/coverage` | Coverage map (jurisdiction × topic) |
 
 ## 8. Seed data and demos

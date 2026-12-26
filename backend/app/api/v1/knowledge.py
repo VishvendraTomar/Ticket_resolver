@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, UploadFile, status
 
 from app.core.config import get_settings
+from app.ingestion.places import split_units
 from app.knowledge import service
 from app.knowledge.models import Document, DocumentVersion
 from app.knowledge.schemas import (
@@ -20,24 +21,32 @@ from app.knowledge.schemas import (
     CoverageOut,
     DocumentDetail,
     DocumentOut,
+    EndIn,
     GlossaryTermCreate,
     GlossaryTermOut,
     JobFailureOut,
     JurisdictionOut,
+    PlaceLabelOut,
     PublishIn,
     RelationOut,
     ScopeFieldCreate,
     ScopeFieldOut,
     SectionOut,
     SectionRefOut,
+    SplitIn,
     TagConfirm,
     TopicCreate,
     TopicOut,
     VersionDetail,
     VersionSummary,
+    WithdrawIn,
+    WithdrawOut,
 )
+from app.knowledge.splitting import place_labels, split_section
 from app.knowledge.uploads import check_size
 from app.providers.storage import get_storage
+from app.runs.schemas import StepOut
+from app.runs.service import list_steps
 from app.tenancy.deps import Access, SessionDep
 from workers.tasks import enqueue_embed, enqueue_ingest
 
@@ -231,11 +240,22 @@ async def get_version(version_id: uuid.UUID, session: SessionDep, access: Access
     return await _detail(session, await service.get_version(session, access, version_id))
 
 
+@router.get("/versions/{version_id}/steps", response_model=list[StepOut], tags=[WS])
+async def get_version_steps(
+    version_id: uuid.UUID, session: SessionDep, access: Access
+) -> list[StepOut]:
+    """Every attempt at every processing step, oldest first (RECOVERY.md)."""
+    version = await service.get_version(session, access, version_id)
+    return [StepOut.model_validate(s) for s in await list_steps(session, version_id=version.id)]
+
+
 @router.get("/versions/{version_id}/sections", response_model=list[SectionOut], tags=[WS])
 async def list_sections(
     version_id: uuid.UUID, session: SessionDep, access: Access
 ) -> list[SectionOut]:
     version = await service.get_version(session, access, version_id)
+    rows = await service.list_sections(session, version)
+    labels = await place_labels(session, version, [s for s, _, _ in rows])
     return [
         SectionOut(
             id=s.id,
@@ -255,9 +275,34 @@ async def list_sections(
                 SectionRefOut(target_text=r.target_text, to_section_id=r.to_section_id)
                 for r in refs
             ],
+            units=[u.text for u in split_units(s.text)],
+            other_places=[
+                PlaceLabelOut(where=p.where, text=p.text, codes=list(p.codes), unit=p.unit)
+                for p in labels.get(s.id, [])
+            ],
         )
-        for s, count, refs in await service.list_sections(session, version)
+        for s, count, refs in rows
     ]
+
+
+@router.post(
+    "/versions/{version_id}/sections/{section_id}/split",
+    response_model=list[SectionOut],
+    tags=[WS],
+)
+async def split(
+    version_id: uuid.UUID,
+    section_id: uuid.UUID,
+    body: SplitIn,
+    session: SessionDep,
+    access: Access,
+) -> list[SectionOut]:
+    service.require_editor(access)
+    version = await service.get_version(session, access, version_id, for_update=True)
+    await split_section(session, access, version, section_id, body)
+    out = await list_sections(version_id, session, access)
+    await session.commit()
+    return out
 
 
 @router.put("/versions/{version_id}/tags", response_model=VersionDetail, tags=[WS])
@@ -281,12 +326,24 @@ async def publish_version(
     return out
 
 
-@router.post("/versions/{version_id}/retire", response_model=VersionDetail, tags=[WS])
-async def retire_version(
-    version_id: uuid.UUID, session: SessionDep, access: Access
+@router.post("/versions/{version_id}/end", response_model=VersionDetail, tags=[WS])
+async def end_version(
+    version_id: uuid.UUID, body: EndIn, session: SessionDep, access: Access
 ) -> VersionDetail:
-    version = await service.retire(session, access, version_id)
+    version = await service.end(session, access, version_id, body)
     out = await _detail(session, version)
+    await session.commit()
+    return out
+
+
+@router.post("/versions/{version_id}/withdraw", response_model=WithdrawOut, tags=[WS])
+async def withdraw_version(
+    version_id: uuid.UUID, body: WithdrawIn, session: SessionDep, access: Access
+) -> WithdrawOut:
+    version, reopened = await service.withdraw(session, access, version_id, body.reason)
+    out = WithdrawOut(
+        version=await _detail(session, version), reopened=[_summary(v) for v in reopened]
+    )
     await session.commit()
     return out
 

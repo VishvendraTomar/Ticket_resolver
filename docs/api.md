@@ -77,15 +77,33 @@ an audit event.
 | POST | `/v1/workspaces/{id}/documents/{document_id}/versions` | editors | Multipart `file`: a new version. Uploading a file identical to an existing version of this document returns 409 |
 | GET | `/v1/workspaces/{id}/versions/{version_id}` | any member | Version detail: pipeline status, parse report, tag suggestions, tags, dates |
 | GET | `/v1/workspaces/{id}/versions/{version_id}/sections` | any member | Section preview (heading path, clause no., text, tables, overrides) |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/sections/{section_id}/split` | editors | `{parts: [{jurisdiction_code or null, units[]}]}`: one section per place (null = everyone). Each of the section's `units` must be used. Drafts only; tags must be confirmed again |
 | PUT | `/v1/workspaces/{id}/versions/{version_id}/tags` | editors | Confirm tags: `{jurisdiction_code, scope{}, topic_id?, effective_from, effective_to?, sections[]}` (per-section overrides). Triggers embedding. 409 if the version is still processing or already published |
-| POST | `/v1/workspaces/{id}/versions/{version_id}/publish` | editors | `{acknowledge_conflicts, supersedes[], supplements[]}`. Only a `ready` draft can be published. Contradiction candidates must be acknowledged, and overlaps with other published versions return 409 (the previous open-ended version is closed automatically) |
-| POST | `/v1/workspaces/{id}/versions/{version_id}/retire` | editors | Retire a published version |
-| POST | `/v1/workspaces/{id}/versions/{version_id}/retry` | editors | Re-queue a failed version |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/publish` | editors | `{acknowledge_conflicts, acknowledge_places[], supersedes[]?, supplements[]?}`. 409 with `details.places` while a section names places other than its tag; tag or split it, or list its id in `acknowledge_places`. Leave a list out to keep the previous version's relations; send `[]` to end them. `supersedes` needs a shared topic (422). Only a `ready` draft can be published. Contradiction candidates must be acknowledged, and overlaps with other published versions return 409 (the previous open-ended version is closed automatically) |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/end` | editors | `{effective_to}`: the first day a published version no longer applies; null removes the date. 422 if not after its start, 409 if another version applies then |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/withdraw` | editors | `{reason}`: published by mistake, never used again (status `retired`). Returns `{version, reopened[]}`: earlier versions that apply again |
+| POST | `/v1/workspaces/{id}/versions/{version_id}/retry` | editors | Continue a failed version, or an unfinished one nobody is working on (`stalled: true`), at the step that stopped |
+| GET | `/v1/workspaces/{id}/versions/{version_id}/steps` | members | Every attempt at every processing step: status, counts, error |
 | GET | `/v1/workspaces/{id}/coverage` | any member | Published sections and documents per jurisdiction × topic |
 | GET | `/v1/workspaces/{id}/job-failures` | editors | Dead-letter records for failed ingestion jobs |
 
 Accepted upload types: PDF, DOCX, HTML and Markdown. Uploads are capped at
 `MAX_UPLOAD_MB` and `MAX_PAGES`.
+
+## Retrieval (`retrieval.py`)
+
+| Method | Path | Who | What |
+|--------|------|-----|------|
+| POST | `/v1/workspaces/{id}/retrieve` | any member | `{query, requester: {country?, state?, scope{}, event_date?}, limit?}`. Returns the policy text that applies to that person: `status` (`ok`, `needs_context`, `no_evidence`, or `only_overridden`: only a replaced rule answers, so a person must check), `check_override`, `clarify` (missing fields that would change the result), `hits`, `overridden` and a `trace` (`queries` searched, languages it couldn't translate into: `untranslated`). It finds text; it doesn't write an answer. With a reranker configured, text that doesn't help answer the question is dropped (`trace.reranked: true`); without one, `ok` doesn't mean the question is answered. 422 for an unknown country, state or scope value. The question is stored, and `question_id` finds it again. **503 `paused`** when a service is down: not a result, never "nothing found". It continues by itself; `error.details.question_id` says which one |
+| GET | `/v1/workspaces/{id}/questions?status=&limit=` | whoever asked, agents, admins | Newest first. Status: `running`, `paused`, `done`, `failed` |
+| GET | `/v1/workspaces/{id}/questions/{question_id}` | whoever asked, agents, admins | The question, every attempt at every step, and the result as it was given. `input` and `result` are null a year after it was finished |
+| POST | `/v1/workspaces/{id}/questions/{question_id}/continue` | whoever asked, agents, admins | Continue at the step that stopped and return the result, like `/retrieve`. A finished question returns its stored result. 409 while someone is working on it |
+
+## Live map (`runs.py`)
+
+| Method | Path | Who | What |
+|--------|------|-----|------|
+| GET | `/v1/workspaces/{id}/map` | any member | Counts only: runs per step and status over the last 24 hours, versions waiting for a person, published passages by place |
 
 ## Outside /v1
 

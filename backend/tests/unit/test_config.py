@@ -149,3 +149,14 @@ def test_vertex_needs_a_project() -> None:
             _env_file=None,
             **{**REAL_PROVIDERS, "vertex_project": None},  # type: ignore[arg-type]
         )
+
+
+def test_openai_is_for_development_only() -> None:
+    openai: dict[str, object] = {"reranker_provider": "openai", "openai_api_key": "sk-test"}
+    with pytest.raises(ValidationError, match="development only"):
+        Settings(
+            environment=Environment.PRODUCTION,
+            _env_file=None,
+            **{**PROD_AUTH, **REAL_PROVIDERS, **openai},  # type: ignore[arg-type]
+        )
+    Settings(environment=Environment.TEST, _env_file=None, **openai)  # type: ignore[arg-type]

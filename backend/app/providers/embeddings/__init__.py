@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from app.core.config import EmbeddingsProvider, get_settings
+from app.providers import breaker
 from app.providers.embeddings.base import Embedder, RawEmbedder
 from app.providers.embeddings.validating import ValidatingEmbedder
 
@@ -27,6 +28,8 @@ def get_embedder() -> Embedder:
             project=settings.vertex_project,
             location=settings.embeddings_location,
         )
+    if settings.break_file:
+        raw = breaker.BreakableEmbedder(raw, settings.break_file)
     return ValidatingEmbedder(
         raw, max_tokens=settings.embed_max_tokens, concurrency=settings.embeddings_concurrency
     )

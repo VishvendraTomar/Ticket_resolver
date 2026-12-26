@@ -12,9 +12,8 @@ aims to answer in **1–3 short bullets, each citing the exact clause and policy
 version it came from**. When the evidence isn't good enough, it asks one
 clarifying question or hands off to a human. It never guesses.
 
-> **Status (2026-12-11): M1 (Foundation) is complete, and M2 (Knowledge base)
-> is built with CI green**; only its live Vertex AI run is pending credentials.
-> **M3 (Retrieval) is next.** Resolution (M4) onwards is designed but not
+> **Status (2026-12-24): M1 (Foundation) and M2 (Knowledge base) are complete**,
+> including M2's live Vertex AI run. **M3 (Retrieval) is in progress.** Resolution (M4) onwards is designed but not
 > built yet. Diagrams below mark what exists today and what is planned.
 
 ---
@@ -79,7 +78,7 @@ After that, any company whose support answers change by country.
 | Milestone | Scope | Status |
 |-----------|-------|--------|
 | **M1 Foundation** | Auth, workspaces, roles, RLS + cross-tenant tests, web shell, Docker Compose, CI | ✅ Done |
-| **M2 Knowledge base** | Upload, parsing, sections, chunking, tagging, versions, publish, coverage map | ✅ Built (live Vertex run pending) |
+| **M2 Knowledge base** | Upload, parsing, sections, chunking, tagging, versions, publish, coverage map | ✅ Built, live Vertex run passed |
 | M3 Retrieval | Requester context, jurisdiction chain, filtered hybrid search, rerank (Cohere), precedence | ⏭ Next |
 | M4 Resolution | LangGraph flow, structured answers, verifier, guardrails, handoff, test console | Planned |
 | M5 Evaluation | Golden set with traps, DeepEval/RAGAS, CI quality gate | Planned |

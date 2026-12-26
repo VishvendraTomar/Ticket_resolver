@@ -1,9 +1,69 @@
 # Progress
 
 ## Current milestone
-**M2 — Knowledge base: almost complete (paused 2026-11-25 at the owner's
-request).** Everything in PLAN §2 M2 is built and tested; CI is fully green
-since 8a7c1e5. Only the live Vertex runs are left (see "M2 — what's left"). M1 is complete (below).
+**M3 — Retrieval: in progress** (branch `m3-retrieval`, started 2026-12-23).
+M2 is complete: its live Vertex run passed on 2026-12-24.
+**The system finds policy text. It doesn't write answers yet (M4).**
+
+### M3 done
+| Item | Where | Verified by |
+|------|-------|-------------|
+| Failure-mode notes | `docs/failure-modes/context.md`, `retrieval.md`, `precedence.md` | — |
+| Requester context: country, state, scope, event date; jurisdiction chain | `app/context` | `test_context.py` |
+| Hard filter in SQL: workspace, published, chain, scope, date | `app/retrieval/repo.py::allowed` | compared with an independent check for 84 requesters; deliberately breaking the country, date, scope or link filter fails the tests |
+| Vector (exact) + keyword search (rare words only, ADR-0015), glossary synonyms, RRF, parent section, one reference hop | `app/retrieval` | `test_retrieval.py`, `test_fusion.py` |
+| Precedence: `supersedes` sets a rule aside visibly; `supplements` keeps both | `repo.py::overrides` | `test_retrieval.py` |
+| Asks for a missing state or worker type only when it would change the result | `service.py::_what_matters` | `test_retrieval.py` |
+| `POST /v1/workspaces/{id}/retrieve` | `app/api/v1/retrieval.py` | cross-tenant case |
+| Demos: Northwind questions; real public policies | `seed/demo_m3.py`, `seed/demo_real.py` | `test_demo_m3.py`; the real one is run by hand |
+
+| Reranker as a judge: drops text that doesn't help, so "nothing covers this" is recognised. OpenAI, development only (ADR-0008) | `app/providers/reranker` | `test_reranking.py`; live run below |
+| Question translated into the languages of the applicable policies; keywords only searched in their own language | `app/retrieval/translate.py`, `fusion.py::search_texts` | `test_translation.py`; live run below |
+| Overrides cover topics, not documents; carried to new versions; judge flags a replaced rule that answers better (ADR-0009) | `repo.py::overrides`, `knowledge/service.py::_save_relations`, `retrieval/service.py` | `test_overrides.py`; real judge: 4 of 4 traps flagged in 2 runs, no false alarm on 12 Northwind questions |
+| Sections with rules for several places are found and must be tagged, split or confirmed before publishing (ADR-0010) | `ingestion/places.py`, `knowledge/splitting.py`, `web/src/components/split-section.tsx` | `test_places.py` (knowledge and retrieval); 7 unseen handbook pages; tried in the browser |
+| Policies are ended (still answer for earlier dates) or withdrawn (never used; the previous version takes over); coverage counts what applies today; unknown request fields are refused (ADR-0011) | `knowledge/service.py::end`, `::withdraw`, `core/schemas.py`, `web/src/components/stop-version.tsx`, migration 0003 | `test_lifecycle.py`, `test_coverage.py`, `test_retrieval.py`; tried in the browser |
+
+### M3 left
+1. Evidence score calibrated on the golden set; compare the judge with Cohere (production needs an EU-approved reranker). The judge is slow: about 10 s per question on the real policies.
+2. Rest of query understanding with the small model: topic, sub-questions, rewrites, event date.
+3. Requesters table with dated history; work location vs contracting entity per topic.
+4. HNSW with iterative scan for large workspaces (search is exact today).
+5. Golden set: v0 built (65 cases). v0 of a large set too (75). The ablation with the judge is missing (costs money). Vertex is connected; the Cohere key is still needed.
+
+### Found with real policies (2026-12-23)
+Fixed: files with accented letters refused at random (`uploads.py`); web menus indexed as
+policy; sentences with links cut into pieces; "schedule must" read as a reference.
+Open: FAQ pages whose questions
+aren't headings (California) give vague sections.
+
+With the fake (word-overlap) embeddings, the first result came from the expected document, or was
+rightly empty, for 7 of 12 Northwind questions. That number says nothing about real models.
+
+**With the OpenAI judge (2026-12-24, still fake embeddings): 11 of 12**, about 1,220 input and
+155 output tokens per question. One question was corrected first: it asked for a hotel limit
+Northwind doesn't have, and the judge rightly found nothing. The remaining miss: a contractor
+is shown the EU leave minimum for employees, because `demo_m2` tags that document for everyone.
+On real policies, English questions about French or German documents still miss: the search
+has to find the text before the judge can see it, which needs real embeddings.
+
+### Live run on Vertex (2026-12-24)
+- Both live contract tests pass (embeddings, Gemini tag suggestions). `demo_m2` passes with
+  both providers on Vertex; Gemini's country and topic matched ours for 15 of 15 versions
+  (an easy case: most titles name the country).
+- `demo_m3`, first result as expected: **9 of 12** with Vertex alone (the 3 misses have no
+  policy to find), **11 of 12** with the judge.
+- `demo_real` with the German PDFs: every result stayed inside the person's countries. With the
+  judge, the English question about French leave finds the French rule first. The English
+  question about German sick pay finds the German law second, after GitLab's own policy.
+- **Finding: keyword search hurts questions asked in another language.** For "How many days of
+  paid leave do I earn per month?" (France), vector search ranks the French rule 1st; the
+  keyword list has 38 matches, none French, and fusion then puts GitLab's page on top.
+  Fixed by translating the question (translation.md).
+- **With translation, no judge:** the English questions about French leave and German sick pay
+  both find the right country's law first. The first version pushed § 3 of the German leave act
+  below § 7, because English words matched German text by accident; keywords are now searched
+  only in their own language, and § 3 is first again. Northwind stays at 9 of 12 (the 3 misses
+  have no policy to find). Cost: one Gemini call, about 2 s (median of 6; the first is slower).
 
 ## M2 delivered so far (PLAN §2, M2)
 Decisions taken from the owner on 2026-11-25: Vertex AI `gemini-embedding-001`
@@ -48,10 +108,10 @@ webhook moved to M7b, live provider calls only in `@pytest.mark.live`.
    (compose app profile + `demo_m2.py` through the containerised worker)
    passes in CI. `tests/unit/test_dockerfile.py` fails if a top-level
    package is missing from the image.
-2. Run the live Vertex tests once credentials exist
+2. **Done 2026-12-24:** run the live Vertex tests
    (`RUN_LIVE=1 VERTEX_PROJECT=… uv run pytest tests/live -m live`), and the
    M2 demo with `EMBEDDINGS_PROVIDER=vertex LLM_PROVIDER=vertex`.
-3. Then mark M2 complete and stop (don't start M3).
+3. ~~Then mark M2 complete~~ — done 2026-12-24.
 
 ## M1 delivered (PLAN §2, M1)
 | PLAN M1 item | Where | Verified by |
@@ -192,9 +252,36 @@ instructions. Each is easy to change.
    (it can't run until credentials exist). M2 stays "built, live run pending".
 
 ## Next step
-Finish M2: the live Vertex runs once credentials exist (see "M2 — what's
-left"). Then stop; M3 starts after your decisions. The full list of what's
-missing, unverified or undecided is in `docs/gaps.md`.
+**[RECOVERY.md](RECOVERY.md) (approved 2026-12-24):** continuing after a failure, handing off, a live map.
+It comes before the rest of M3 and moves parts of M4 and M6 forward.
+- **Step 1, documents: done.** `app/runs`, migration `0004_runs`, ADR-0012, failure-modes/runs.md. Fixes
+  documents that stayed stuck after a crash or a dropped connection.
+- **Step 2, questions: done (2026-12-25).** `app/questions`, migration `0005_questions`, ADR-0013. An
+  outage answers 503 `paused` instead of a bare 500, and the question continues at the step that stopped,
+  by itself or with `/questions/{id}/continue`. Tried with real processes: the API was killed during the
+  search, and the worker finished the question.
+- **Questions are private, and never deleted while unresolved (2026-12-25).** Finished ones keep their
+  text for a year. A period per company and country, set by an admin, comes with tickets in M4.
+- **Step 3, the live map: done (2026-12-25).** `/w/{id}/map`, `app/runs/overview.py`, failure-modes/map.md.
+  Tried in the browser: a question moving through the steps, an outage and "Continue", a lost connection.
+- **Step 4, break switches and golden set: done (2026-12-26).** `eval/run_golden.py`, 65 questions,
+  `app/evaluation`, `BREAK_FILE` (`app/providers/breaker.py`), failure-modes/evaluation.md. Real models:
+  59 of 65, no passage for the wrong person ([report](../eval/reports/m3-golden.md)). **It can't judge the search**:
+  Northwind is too small ([broken steps](../eval/reports/m3-broken-steps.md)), so the M3 gate stays open.
+- Pull request #20 (`m3-retrieval` to `main`) ran CI for the first time on 2026-12-26, at `ea73831`: all three jobs
+  passed, Docker images and the full stack included.
+- **Large golden set: done (2026-12-26).** 15 real pages, 53 questions (`--set real`). Search by meaning alone beats
+  our mix with word search (47 against 41 of 47, no judge):
+  [comparison](../eval/reports/real-search-comparison.md). Tables too big to embed are cut between rows (ADR-0014).
+- **Paid models: ask first.** Half of the Vertex cap is used (2026-12-26). `run_golden.py` only uses saved answers
+  unless `--paid` is given.
+- **Step 5: next.** Word search decided (rare words only, 69 of 69). Then: does the owner want translation switched off?; the date from the question's text; ask back only if the judge says the missing fact matters;
+  requesters with history.
+
+The worker now needs `-B` and the queue `resolution` (see CLAUDE.md), or stopped work waits for the button.
+
+Then, as before: requesters with dated history (M3 left, item 3; moved up because the owner asked for up-to-date user information), then the rest of query understanding. Open questions for the owner:
+- Vertex: connected through ADC (2026-12-24). The owner set a monthly spend cap on Vertex AI, so calls stop when it is reached.
 
 ## Docs
 - 2026-11-28: added `docs/README.md` (index), `architecture.md`, `api.md`,

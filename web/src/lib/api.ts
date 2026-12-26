@@ -39,6 +39,8 @@ export type VersionSummary = {
   status: VersionStatus;
   pipeline_status: PipelineStatus;
   pipeline_error: string | null;
+  /** Unfinished, and nobody is working on it: retry works. */
+  stalled: boolean;
   needs_review: boolean;
   file_name: string;
   mime_type: string;
@@ -82,6 +84,64 @@ export type VersionDetail = VersionSummary & {
   };
   relations: { to_version_id: string; kind: string }[];
 };
+/** One attempt at one step of processing a version. */
+export type StepAttempt = {
+  step: "read" | "split" | "tag" | "embed";
+  attempt: number;
+  status: "running" | "done" | "degraded" | "failed" | "interrupted";
+  summary: Record<string, unknown>;
+  error_kind: "temporary" | "permanent" | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+};
+/** Runs per step and status over the last `hours`; each run counts once per step. */
+export type MapOut = {
+  hours: number;
+  documents: Record<string, Record<string, number>>;
+  questions: Record<string, Record<string, number>>;
+  waiting_for_review: number;
+  waiting_for_publishing: number;
+  passages_by_place: Record<string, number>;
+};
+export type AskIn = {
+  query: string;
+  requester: {
+    country?: string;
+    state?: string;
+    scope: Record<string, string>;
+    event_date?: string;
+  };
+};
+export type Passage = {
+  chunk_id: string;
+  text: string;
+  document_title: string;
+  version_id: string;
+  jurisdiction_code: string;
+  heading_path: string[];
+};
+export type AskOut = {
+  question_id: string;
+  status: "ok" | "needs_context" | "no_evidence" | "only_overridden";
+  clarify: string[];
+  hits: Passage[];
+  overridden: Passage[];
+  check_override: boolean;
+};
+export type QuestionOut = {
+  id: string;
+  status: "running" | "paused" | "done" | "failed";
+  input: AskIn | null;
+  tries: number;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+};
+export type QuestionStep = Omit<StepAttempt, "step"> & {
+  step: "filter" | "translate" | "search" | "judge" | "decide";
+};
+export type QuestionDetail = QuestionOut & { steps: QuestionStep[]; result: AskOut | null };
 export type DocumentOut = {
   id: string;
   title: string;
@@ -109,7 +169,18 @@ export type SectionOut = {
   topic_id: string | null;
   chunk_count: number;
   refs: { target_text: string; to_section_id: string | null }[];
+  units: string[];
+  other_places: PlaceLabel[];
 };
+/** A place named in a section besides the one it is tagged for. */
+export type PlaceLabel = {
+  where: "heading" | "row" | "column" | "text";
+  text: string;
+  codes: string[];
+  unit: number | null;
+};
+export type SplitPart = { jurisdiction_code: string | null; units: number[] };
+export type UncheckedPlace = { section_id: string; section: string; places: string[] };
 export type SectionTag = {
   section_id: string;
   jurisdiction_code?: string | null;
@@ -263,17 +334,49 @@ export function createApi({ baseUrl, getToken, onUnauthorized, fetchImpl }: Opti
       request<SectionOut[]>("GET", `${ws(id)}/versions/${encodeURIComponent(versionId)}/sections`),
     confirmTags: (id: string, versionId: string, body: TagConfirm) =>
       request<VersionDetail>("PUT", `${ws(id)}/versions/${encodeURIComponent(versionId)}/tags`, body),
-    publish: (id: string, versionId: string, acknowledgeConflicts: boolean) =>
+    splitSection: (id: string, versionId: string, sectionId: string, parts: SplitPart[]) =>
+      request<SectionOut[]>(
+        "POST",
+        `${ws(id)}/versions/${encodeURIComponent(versionId)}/sections/${encodeURIComponent(sectionId)}/split`,
+        { parts },
+      ),
+    publish: (
+      id: string,
+      versionId: string,
+      acknowledgeConflicts: boolean,
+      acknowledgePlaces: string[] = [],
+    ) =>
       request<VersionDetail>(
         "POST",
         `${ws(id)}/versions/${encodeURIComponent(versionId)}/publish`,
-        { acknowledge_conflicts: acknowledgeConflicts },
+        { acknowledge_conflicts: acknowledgeConflicts, acknowledge_places: acknowledgePlaces },
       ),
-    retire: (id: string, versionId: string) =>
-      request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/retire`),
+    /** `firstDayWithout`: the first day the version no longer applies; null removes the end. */
+    endVersion: (id: string, versionId: string, firstDayWithout: string | null) =>
+      request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/end`, {
+        effective_to: firstDayWithout,
+      }),
+    withdrawVersion: (id: string, versionId: string, reason: string) =>
+      request<{ version: VersionDetail; reopened: VersionSummary[] }>(
+        "POST",
+        `${ws(id)}/versions/${encodeURIComponent(versionId)}/withdraw`,
+        { reason },
+      ),
     retry: (id: string, versionId: string) =>
       request<VersionDetail>("POST", `${ws(id)}/versions/${encodeURIComponent(versionId)}/retry`),
+    steps: (id: string, versionId: string) =>
+      request<StepAttempt[]>("GET", `${ws(id)}/versions/${encodeURIComponent(versionId)}/steps`),
     coverage: (id: string) => request<Coverage>("GET", `${ws(id)}/coverage`),
+    map: (id: string) => request<MapOut>("GET", `${ws(id)}/map`),
+    ask: (id: string, body: AskIn) => request<AskOut>("POST", `${ws(id)}/retrieve`, body),
+    questions: (id: string) => request<QuestionOut[]>("GET", `${ws(id)}/questions?limit=15`),
+    question: (id: string, questionId: string) =>
+      request<QuestionDetail>("GET", `${ws(id)}/questions/${encodeURIComponent(questionId)}`),
+    continueQuestion: (id: string, questionId: string) =>
+      request<AskOut>(
+        "POST",
+        `${ws(id)}/questions/${encodeURIComponent(questionId)}/continue`,
+      ),
   };
 }
 

@@ -78,8 +78,8 @@ async def test_clerk_accepts_valid_token(keypair: rsa.RSAPrivateKey) -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"exp": int(time.time()) - 120},  # expired
-        {"nbf": int(time.time()) + 120},  # not yet valid
+        {"exp": -120},  # expired
+        {"nbf": 120},  # not yet valid
         {"iss": "https://evil.example"},  # wrong issuer
         {"azp": "https://evil.example"},  # wrong authorised party
         {"azp": None},  # missing azp
@@ -90,8 +90,11 @@ async def test_clerk_accepts_valid_token(keypair: rsa.RSAPrivateKey) -> None:
 async def test_clerk_rejects_bad_claims(
     keypair: rsa.RSAPrivateKey, overrides: dict[str, Any]
 ) -> None:
+    # Seconds from now, not from when pytest started: the whole suite takes longer than that.
+    now = int(time.time())
+    claims = {k: now + v if k in ("exp", "nbf") else v for k, v in overrides.items()}
     with pytest.raises(InvalidToken):
-        await _verifier(keypair).verify(_token(keypair, **overrides))
+        await _verifier(keypair).verify(_token(keypair, **claims))
 
 
 async def test_clerk_rejects_wrong_signature(keypair: rsa.RSAPrivateKey) -> None:

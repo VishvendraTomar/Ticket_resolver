@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -51,6 +51,15 @@ class PipelineStatus(StrEnum):
     EMBEDDING = "embedding"
     READY = "ready"
     FAILED = "failed"
+
+
+# A worker has, or should soon have, something to do.
+UNFINISHED = (
+    PipelineStatus.QUEUED,
+    PipelineStatus.PARSING,
+    PipelineStatus.TAGGING,
+    PipelineStatus.EMBEDDING,
+)
 
 
 class RelationKind(StrEnum):
@@ -127,10 +136,24 @@ class DocumentVersion(UUIDPk, CreatedAt, Base):
     scope: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
     topic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("topics.id"))
     effective_from: Mapped[date | None] = mapped_column(Date)
+    # The first day it no longer applies (exclusive).
     effective_to: Mapped[date | None] = mapped_column(Date)
+    # Set when publishing a newer version ended this one; NULL when an editor chose the date.
+    closed_by_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("document_versions.id")
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+    @property
+    def stalled(self) -> bool:
+        """Unfinished, and nobody is working on it or expected to (runs.md #12)."""
+        return (
+            self.status is VersionStatus.DRAFT
+            and self.pipeline_status in UNFINISHED
+            and (self.pipeline_lease_until is None or self.pipeline_lease_until < datetime.now(UTC))
+        )
 
 
 class VersionRelation(UUIDPk, CreatedAt, Base):

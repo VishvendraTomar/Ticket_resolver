@@ -11,6 +11,8 @@ from app.providers.llm.base import LLMError, LLMUnavailable, StructuredResult, T
 
 class VertexLLM:
     def __init__(self, *, small_model: str, project: str, location: str, timeout: float) -> None:
+        import litellm  # noqa: F401  (takes seconds; must not eat a caller's time limit)
+
         self.models = {Tier.SMALL: small_model}
         self.project = project
         self.location = location

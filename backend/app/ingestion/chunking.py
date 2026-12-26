@@ -1,9 +1,10 @@
 """Sections → chunks of ~300–500 tokens. docs/failure-modes/parsing.md #1, #2, #7.
 
 Chunk boundaries fall only between blocks, so a table or a numbered clause is
-never cut. A single block over the limit stays whole if it's a table (flagged),
-or is split at sentence boundaries with the clause number repeated on each
-piece.
+never cut. A single block over the limit is split at sentence boundaries with the
+clause number repeated on each piece. A table stays whole (flagged), unless it is
+too big to be searched at all: then it is cut between rows, with the column names on
+each piece (ADR-0014). The section keeps the whole table.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from app.providers.parser.base import BlockKind
 
 TARGET_MIN = 300
 TARGET_MAX = 500
-# Oversized tables become one chunk; anything beyond this is refused upstream.
+# Tables above this are cut between rows. Embedding refuses more than EMBED_MAX_TOKENS (1800).
 HARD_MAX = 1200
 
 _SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+(?=[A-Z0-9(§\"'])")
@@ -39,11 +40,12 @@ def chunk_section(
         if tokens <= target_max:
             pieces.append(text)
         elif kind is BlockKind.TABLE:
-            pieces.append(text)
-            warnings.append(
-                f"table of ~{tokens} tokens in '{section.title}' kept as one chunk"
-                + (" (over the hard limit)" if tokens > HARD_MAX else "")
-            )
+            tables = _split_table(text, HARD_MAX) if tokens > HARD_MAX else [text]
+            pieces.extend(tables)
+            how = "kept as one chunk"
+            if len(tables) > 1:
+                how = f"cut between rows into {len(tables)} chunks for searching"
+            warnings.append(f"table of ~{tokens} tokens in '{section.title}' {how}")
         else:
             pieces.extend(_split_sentences(text, target_max))
 
@@ -92,6 +94,17 @@ def _has_table(pieces: list[str]) -> bool:
 def _draft(pieces: list[str]) -> ChunkDraft:
     text = "\n\n".join(pieces)
     return ChunkDraft(text=text, token_count=estimate_tokens(text))
+
+
+def _split_table(text: str, limit: int) -> list[str]:
+    """Whole rows only; every piece starts with the column names. One huge row stays whole."""
+    header, rows = text.splitlines()[:2], text.splitlines()[2:]
+    parts: list[list[str]] = []
+    for row in rows:
+        if not parts or estimate_tokens("\n".join([*header, *parts[-1], row])) > limit:
+            parts.append([])
+        parts[-1].append(row)
+    return ["\n".join([*header, *part]) for part in parts] or [text]
 
 
 def _split_sentences(text: str, limit: int) -> list[str]:

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "7.9.25",
+    "@xyflow/react": "13.1.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.80.0",

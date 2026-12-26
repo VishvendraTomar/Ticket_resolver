@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
+
+log = logging.getLogger(__name__)
 
 
 class DomainError(Exception):
@@ -58,7 +63,11 @@ class Unauthenticated(DomainError):
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def _domain_error(_: Request, exc: DomainError) -> JSONResponse:
-        headers = {"WWW-Authenticate": "Bearer"} if isinstance(exc, Unauthenticated) else None
+        headers = None
+        if isinstance(exc, Unauthenticated):
+            headers = {"WWW-Authenticate": "Bearer"}
+        elif exc.status_code == 503:
+            headers = {"Retry-After": "60"}
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -70,3 +79,13 @@ def install_error_handlers(app: FastAPI) -> None:
             },
             headers=headers,
         )
+
+    async def _database_down(_: Request, exc: Exception) -> JSONResponse:
+        log.error("database unavailable: %s", type(exc).__name__)
+        error = {"code": "unavailable", "message": "The database isn't answering; try again later"}
+        return JSONResponse(
+            status_code=503, content={"error": error}, headers={"Retry-After": "60"}
+        )
+
+    for kind in (OperationalError, InterfaceError, ConnectionRefusedError):
+        app.add_exception_handler(kind, _database_down)

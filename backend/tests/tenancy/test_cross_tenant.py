@@ -275,6 +275,24 @@ async def case_list_sections(client: AsyncClient, w: World) -> None:
     )
 
 
+async def case_split_section(client: AsyncClient, w: World) -> None:
+    _, v = await _b_document(client, w)
+    before: list[dict[str, str]] = await _b_get(client, w, f"/versions/{v}/sections")  # type: ignore[assignment]
+    sid = before[1]["id"]
+    parts = [{"jurisdiction_code": c, "units": [0, 1, 2, 3]} for c in ("DE", "FR")]
+    await _alice_404(
+        client,
+        "POST",
+        [
+            f"/v1/workspaces/{w.ws_b}/versions/{v}/sections/{sid}/split",
+            f"/v1/workspaces/{w.ws_a}/versions/{v}/sections/{sid}/split",
+        ],
+        json={"parts": parts},
+        headers=w.alice.headers,
+    )
+    assert await _b_get(client, w, f"/versions/{v}/sections") == before
+
+
 async def case_confirm_tags(client: AsyncClient, w: World) -> None:
     _, v = await _b_document(client, w)
     body = {"jurisdiction_code": "DE", "effective_from": "2026-01-01"}
@@ -315,21 +333,41 @@ async def case_publish_version(client: AsyncClient, w: World) -> None:
     assert (await _b_get(client, w, f"/versions/{v}"))["status"] == "draft"  # type: ignore[index]
 
 
-async def case_retire_version(client: AsyncClient, w: World) -> None:
+async def _alice_cannot_stop(
+    client: AsyncClient, w: World, action: str, body: dict[str, str]
+) -> None:
     from tests.knowledge.helpers import publish
 
     v = await _b_ready(client, w)
     await publish(client, w.bob, w.ws_b, v, ack=True)
+    before = await _b_get(client, w, f"/versions/{v}")
     await _alice_404(
         client,
         "POST",
-        [
-            f"/v1/workspaces/{w.ws_b}/versions/{v}/retire",
-            f"/v1/workspaces/{w.ws_a}/versions/{v}/retire",
-        ],
+        [f"/v1/workspaces/{ws}/versions/{v}/{action}" for ws in (w.ws_b, w.ws_a)],
+        json=body,
         headers=w.alice.headers,
     )
-    assert (await _b_get(client, w, f"/versions/{v}"))["status"] == "published"  # type: ignore[index]
+    assert await _b_get(client, w, f"/versions/{v}") == before
+
+
+async def case_end_version(client: AsyncClient, w: World) -> None:
+    await _alice_cannot_stop(client, w, "end", {"effective_to": "2027-01-01"})
+
+
+async def case_withdraw_version(client: AsyncClient, w: World) -> None:
+    await _alice_cannot_stop(client, w, "withdraw", {"reason": "Not mine"})
+
+
+async def case_get_version_steps(client: AsyncClient, w: World) -> None:
+    _, v = await _b_document(client, w)
+    path = f"/v1/workspaces/{{}}/versions/{v}/steps"
+    b = await client.get(path.format(w.ws_b), headers=w.bob.headers)
+    assert b.status_code == 200
+    assert b.json()
+    await _alice_404(
+        client, "GET", [path.format(w.ws_b), path.format(w.ws_a)], headers=w.alice.headers
+    )
 
 
 async def case_retry_version(client: AsyncClient, w: World) -> None:
@@ -363,6 +401,56 @@ async def case_list_job_failures(client: AsyncClient, w: World) -> None:
     assert a == []
 
 
+async def _b_question(client: AsyncClient, w: World) -> str:
+    r = await client.post(
+        f"/v1/workspaces/{w.ws_b}/retrieve", json={"query": "leave"}, headers=w.bob.headers
+    )
+    assert r.status_code == 200, r.text
+    return str(r.json()["question_id"])
+
+
+async def case_map(client: AsyncClient, w: World) -> None:
+    await _b_question(client, w)
+    await _alice_404(client, "GET", [f"/v1/workspaces/{w.ws_b}/map"], headers=w.alice.headers)
+    a = (await client.get(f"/v1/workspaces/{w.ws_a}/map", headers=w.alice.headers)).json()
+    assert (a["questions"], a["documents"], a["passages_by_place"]) == ({}, {}, {})
+
+
+async def case_list_questions(client: AsyncClient, w: World) -> None:
+    await _b_question(client, w)
+    await _alice_404(client, "GET", [f"/v1/workspaces/{w.ws_b}/questions"], headers=w.alice.headers)
+    a = (await client.get(f"/v1/workspaces/{w.ws_a}/questions", headers=w.alice.headers)).json()
+    assert a == []
+
+
+async def case_get_question(client: AsyncClient, w: World) -> None:
+    q = await _b_question(client, w)
+    paths = [f"/v1/workspaces/{ws}/questions/{q}" for ws in (w.ws_b, w.ws_a)]
+    assert (await client.get(paths[0], headers=w.bob.headers)).status_code == 200
+    await _alice_404(client, "GET", paths, headers=w.alice.headers)
+
+
+async def case_continue_question(client: AsyncClient, w: World) -> None:
+    q = await _b_question(client, w)
+    paths = [f"/v1/workspaces/{ws}/questions/{q}/continue" for ws in (w.ws_b, w.ws_a)]
+    assert (await client.post(paths[0], headers=w.bob.headers)).status_code == 200
+    await _alice_404(client, "POST", paths, headers=w.alice.headers)
+
+
+async def case_retrieve(client: AsyncClient, w: World) -> None:
+    from tests.knowledge.helpers import publish
+
+    v = await _b_ready(client, w)
+    await publish(client, w.bob, w.ws_b, v, ack=True)
+    body = {"query": "annual leave days", "requester": {"country": "DE"}}
+    path = "/v1/workspaces/{}/retrieve"
+    b = (await client.post(path.format(w.ws_b), json=body, headers=w.bob.headers)).json()
+    assert b["hits"]  # Bob finds his own policy
+    await _alice_404(client, "POST", [path.format(w.ws_b)], json=body, headers=w.alice.headers)
+    a = (await client.post(path.format(w.ws_a), json=body, headers=w.alice.headers)).json()
+    assert (a["status"], a["hits"], a["trace"]["allowed_chunks"]) == ("no_evidence", [], 0)
+
+
 CASES: dict[tuple[str, str], Case] = {
     ("GET", "/v1/me"): case_get_me,
     ("POST", "/v1/workspaces"): case_create_workspace,
@@ -385,11 +473,28 @@ CASES: dict[tuple[str, str], Case] = {
     ("POST", "/v1/workspaces/{workspace_id}/documents/{document_id}/versions"): case_add_version,
     ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}"): case_get_version,
     ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}/sections"): case_list_sections,
+    ("GET", "/v1/workspaces/{workspace_id}/versions/{version_id}/steps"): case_get_version_steps,
+    (
+        "POST",
+        "/v1/workspaces/{workspace_id}/versions/{version_id}/sections/{section_id}/split",
+    ): case_split_section,
     ("PUT", "/v1/workspaces/{workspace_id}/versions/{version_id}/tags"): case_confirm_tags,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/publish"): case_publish_version,
-    ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retire"): case_retire_version,
+    ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/end"): case_end_version,
+    (
+        "POST",
+        "/v1/workspaces/{workspace_id}/versions/{version_id}/withdraw",
+    ): case_withdraw_version,
     ("POST", "/v1/workspaces/{workspace_id}/versions/{version_id}/retry"): case_retry_version,
     ("GET", "/v1/workspaces/{workspace_id}/coverage"): case_get_coverage,
+    ("POST", "/v1/workspaces/{workspace_id}/retrieve"): case_retrieve,
+    ("GET", "/v1/workspaces/{workspace_id}/map"): case_map,
+    ("GET", "/v1/workspaces/{workspace_id}/questions"): case_list_questions,
+    ("GET", "/v1/workspaces/{workspace_id}/questions/{question_id}"): case_get_question,
+    (
+        "POST",
+        "/v1/workspaces/{workspace_id}/questions/{question_id}/continue",
+    ): case_continue_question,
     ("GET", "/v1/workspaces/{workspace_id}/job-failures"): case_list_job_failures,
 }
 

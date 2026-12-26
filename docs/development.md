@@ -13,6 +13,21 @@ The easiest route is a **GitHub Codespace** or the devcontainer.
 - runs the migrations;
 - installs the git hooks.
 
+## Without Docker (Windows, small laptops)
+
+Docker is only used for Postgres and Redis. For backend work, tests and the demos
+you need just Postgres 16 with pgvector 0.8 or later. conda-forge has both for Windows:
+
+```bash
+micromamba create -p <dir>/pg -c conda-forge "postgresql=16" "pgvector>=0.8"
+initdb -D <dir>/pgdata -U owner -W -A scram-sha-256 -E UTF8 --locale=C
+pg_ctl -D <dir>/pgdata -l <dir>/pg.log start && createdb -U owner ticket_resolver
+```
+
+- Set `CELERY_TASK_ALWAYS_EAGER=true`: jobs run inside the API, so no Redis or worker.
+- If the repo is in OneDrive or Dropbox, set `UV_PROJECT_ENVIRONMENT` to a folder
+  outside it. The virtualenv is several GB and would be synced.
+
 ## First run (by hand)
 
 ```bash
@@ -23,7 +38,7 @@ cd backend
 uv sync
 uv run alembic upgrade head     # tables, RLS, app_user role, jurisdictions, default topics
 uv run uvicorn app.main:app --reload                                   # API on :8000
-uv run celery -A workers.celery_app worker -Q ingestion,maintenance    # ingestion worker
+uv run celery -A workers.celery_app worker -Q ingestion,resolution,maintenance -B -s /tmp/celerybeat-schedule   # worker; -B also continues stopped documents and questions (on Windows, run `celery -A workers.celery_app beat` separately)
 
 cd ../web
 npm ci

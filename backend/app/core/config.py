@@ -51,6 +51,11 @@ class LLMProvider(StrEnum):
     VERTEX = "vertex"
 
 
+class RerankerProvider(StrEnum):
+    NONE = "none"  # keep the search order; results are not judged
+    OPENAI = "openai"  # development only (ADR-0008)
+
+
 # Vertex AI locations whose ML processing stays in the EU (ADR-0006). "global" never.
 def is_eu_vertex_location(location: str) -> bool:
     return location == "eu" or location.startswith("europe-")
@@ -115,6 +120,37 @@ class Settings(BaseSettings):
     llm_location: str = "europe-west3"
     llm_timeout_seconds: int = 60
     tagging_max_sections: int = 200
+
+    # --- Reranker (ADR-0008) -------------------------------------------------------------
+    reranker_provider: RerankerProvider = RerankerProvider.NONE
+    reranker_model: str = "gpt-5.6-luna"
+    reranker_timeout_seconds: int = 30
+
+    # Finished questions lose their text, the person's facts and the result after this.
+    # Unfinished and failed ones are never touched. Per workspace and country: M4.
+    question_retention_days: int = Field(default=365, ge=1)
+    openai_api_key: SecretStr | None = None
+
+    # A file with lines like "search=down": break a step on purpose (app/providers/breaker.py).
+    break_file: Path | None = None
+
+    @model_validator(mode="after")
+    def _guard_break_file(self) -> Settings:
+        if self.break_file and self.environment not in (Environment.LOCAL, Environment.TEST):
+            raise ValueError("BREAK_FILE is only allowed when ENVIRONMENT is local or test")
+        return self
+
+    @model_validator(mode="after")
+    def _guard_reranker(self) -> Settings:
+        if self.reranker_provider is RerankerProvider.OPENAI:
+            if self.environment not in (Environment.LOCAL, Environment.TEST):
+                raise ValueError(
+                    "RERANKER_PROVIDER=openai is for development only: it isn't approved for "
+                    "EU customer data (ADR-0008)"
+                )
+            if self.openai_api_key is None:
+                raise ValueError("OPENAI_API_KEY is required when RERANKER_PROVIDER=openai")
+        return self
 
     @model_validator(mode="after")
     def _guard_fake_auth(self) -> Settings:

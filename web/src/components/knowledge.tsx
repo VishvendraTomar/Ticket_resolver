@@ -9,8 +9,9 @@ import type {
   PipelineStatus,
   ScopeField,
   Topic,
-  VersionStatus,
+  VersionSummary,
 } from "@/lib/api";
+import { localToday, versionLabel } from "@/lib/dates";
 import { useApi, useQuery } from "@/lib/hooks";
 
 const PIPELINE_LABELS: Record<PipelineStatus, string> = {
@@ -31,9 +32,13 @@ export function PipelineBadge({ status }: { status: PipelineStatus }) {
   return <Badge variant={variant}>{PIPELINE_LABELS[status]}</Badge>;
 }
 
-export function VersionStatusBadge({ status }: { status: VersionStatus }) {
-  const variant = status === "published" ? "default" : "outline";
-  return <Badge variant={variant}>{status[0].toUpperCase() + status.slice(1)}</Badge>;
+export function VersionStatusBadge({
+  version,
+}: {
+  version: Pick<VersionSummary, "status" | "effective_from" | "effective_to">;
+}) {
+  const label = versionLabel(version, localToday());
+  return <Badge variant={label === "Published" ? "default" : "outline"}>{label}</Badge>;
 }
 
 export function formatBytes(n: number): string {

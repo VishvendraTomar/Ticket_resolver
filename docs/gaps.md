@@ -1,5 +1,8 @@
 # Gaps at the current stage (2026-11-28)
 
+> **2026-12-23:** M3 has started. What's done and what's left of it is in
+> [PROGRESS.md](PROGRESS.md); the M3 list in section 5 predates that.
+
 **Where we are:** M1 is complete. M2 is built and CI is green on all three
 jobs (since `8a7c1e5`). M3–M7 haven't started. This document lists
 everything that's missing, unverified or undecided, so nothing is mistaken
@@ -20,7 +23,7 @@ Each gap says where it's tracked and when it's planned.
 
 | # | Gap | Why it matters | To close it |
 |---|-----|----------------|-------------|
-| 1.1 | **Live Vertex tests have never run.** No GCP project or credentials yet | Real embeddings, the HNSW index on real vectors, and real LLM tag suggestions are untested. Every M2 test used the fake embedder and fake LLM | Owner provides a Vertex project + ADC. Then run `RUN_LIVE=1 VERTEX_PROJECT=… uv run pytest tests/live -m live`, and `demo_m2.py` with `EMBEDDINGS_PROVIDER=vertex LLM_PROVIDER=vertex` (PROGRESS "M2 — what's left" #2) |
+| 1.1 | ~~Live Vertex tests have never run~~ **Done 2026-12-24:** live tests and `demo_m2` pass on Vertex. HNSW is still unbuilt | Real embeddings, the HNSW index on real vectors, and real LLM tag suggestions are untested. Every M2 test used the fake embedder and fake LLM | Owner provides a Vertex project + ADC. Then run `RUN_LIVE=1 VERTEX_PROJECT=… uv run pytest tests/live -m live`, and `demo_m2.py` with `EMBEDDINGS_PROVIDER=vertex LLM_PROVIDER=vertex` (PROGRESS "M2 — what's left" #2) |
 | 1.2 | **The quality of AI tag suggestions is unmeasured** | The fake LLM returns deterministic tags. Real suggestion accuracy is unknown until 1.1 runs | Record accuracy on the Northwind corpus during the live run |
 
 Once these close, M2 is marked complete. M3 does not start without the
@@ -35,13 +38,13 @@ owner's go-ahead.
 | 2.3 | **Browser end-to-end tests aren't in the repo or CI** | One-off Playwright runs (M1: 12 steps; M2: 10 steps) | UI regressions go unnoticed. tenancy.md #25 relies on a manual run |
 | 2.4 | **The scanned-PDF OCR test is skipped in CI** | Passes locally with `DOCLING_MODELS=1` | An OCR regression, such as the missing `onnxruntime` found earlier, wouldn't be caught in CI |
 | 2.5 | **Token counts are estimates** (words × 1.3), not Gemini's tokenizer | Conservative by design | Chunk sizes (300–500) and `EMBED_MAX_TOKENS` are approximate. Check against real token counts in 1.1 |
-| 2.6 | **Cloud SQL behaviour** | Tested only on Docker Postgres, where the owner is a superuser | On Cloud SQL the owner isn't a superuser. Re-check the SECURITY DEFINER lookup and the catalog test at deployment (ADR-0002) |
+| 2.6 | **Cloud SQL behaviour** | Tested only on Docker Postgres, where the owner is a superuser | **Found 2026-12-24: migration 0001 fails for an owner that isn't a superuser** (it sets `NOSUPERUSER` on `app_user`). Migration 0004 was tested with such an owner and works. On Cloud SQL the owner isn't a superuser. Re-check the SECURITY DEFINER lookup and the catalog test at deployment (ADR-0002) |
 
 ## 3. Decisions needed from the owner
 
 | # | Decision | Needed by | Status |
 |---|----------|-----------|--------|
-| 3.1 | Vertex AI project + credentials, and whether **EU multi-region** processing is acceptable (`gemini-embedding-001` has no single-country processing; ADR-0006) | M2 sign-off | EU multi-region **accepted** 2026-12-10; credentials still open |
+| 3.1 | Vertex AI project + credentials, and whether **EU multi-region** processing is acceptable (`gemini-embedding-001` has no single-country processing; ADR-0006) | M2 sign-off | EU multi-region **accepted** 2026-12-10; project and ADC **connected** 2026-12-24 |
 | 3.2 | **Reranker** provider (plan: Cohere Rerank, multilingual) | Start of M3 | **Decided** 2026-12-10: Cohere; API key still needed for live runs |
 | 3.3 | **Review the Northwind corpus** (`seed/northwind/`). The M3 golden set (~60 cases, reviewed in batches of 25) is built on it | Start of M3 | Golden set on Northwind **approved** 2026-12-10; owner's review deferred (cases stay unreviewed until then) |
 | 3.4 | **Strong LLM** for final answers | M4 | Open |

@@ -23,6 +23,7 @@ dependencies = [
     "torch>=2.15.0",
     "torchvision>=0.29.2",
     "uvicorn[standard]>=0.54.0",
+    "babel>=2.17",
 ]
 
 # Docling needs torch; use the CPU-only wheels (the default ones pull in
@@ -59,7 +60,7 @@ allowed-confusables = ["›", "–"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106"] # fake tokens/passwords in tests
+"tests/**" = ["S105", "S106", "ASYNC240"] # fake tokens/passwords; tiny files in async tests
 "alembic/versions/**" = ["S608"] # migrations interpolate module constants (role names), never input
 
 [tool.mypy]

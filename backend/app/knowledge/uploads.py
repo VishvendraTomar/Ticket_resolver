@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import io
 import zipfile
@@ -32,7 +33,8 @@ def detect_mime(data: bytes, file_name: str) -> str:
             pass
         raise UnsupportedMediaType("Unsupported file type (only PDF, DOCX, HTML, Markdown)")
     try:
-        text = data[:4096].decode("utf-8-sig")
+        # Incremental: the cut at 4096 may fall inside an accented letter (ingestion.md #17).
+        text = codecs.getincrementaldecoder("utf-8-sig")().decode(data[:4096])
     except UnicodeDecodeError as exc:
         raise UnsupportedMediaType(
             "Unsupported file type (only PDF, DOCX, HTML, Markdown)"

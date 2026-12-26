@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { useWorkspace } from "@/components/workspace-shell";
 import { ApiError } from "@/lib/api";
+import { period } from "@/lib/dates";
 import { useApi, useQuery } from "@/lib/hooks";
 import { canEditKnowledge } from "@/lib/roles";
 import { usePolling } from "@/lib/use-polling";
@@ -125,14 +126,14 @@ export default function DocumentPage() {
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <VersionStatusBadge status={v.status} />
+                  <VersionStatusBadge version={v} />
                 </TableCell>
                 <TableCell>
                   <PipelineBadge status={v.pipeline_status} />
                 </TableCell>
                 <TableCell className="text-sm">{v.jurisdiction_code ?? "—"}</TableCell>
                 <TableCell className="text-sm">
-                  {v.effective_from ? `${v.effective_from} → ${v.effective_to ?? "open"}` : "—"}
+                  {period(v) || "—"}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {v.file_name} · {formatBytes(v.size_bytes)}
