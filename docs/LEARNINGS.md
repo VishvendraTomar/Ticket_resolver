@@ -229,6 +229,25 @@ identical as text, so similarity can't separate them.
 - **Lesson:** before you trust a test set, break the thing it should measure. If the score stays, it
   doesn't measure it.
 
+### 13. A test that can fail, and what it says about our search (2026-12-26, [comparison](../eval/reports/real-search-comparison.md))
+- **Problem:** Northwind can't judge the search (step 12). We need hundreds of passages per person.
+- **Options:** invented filler (might answer a question by accident, and is easier to tell apart than real
+  text); more real policies.
+- **Chose:** 15 real pages. Passages were drawn at random and a question was written for each, in an
+  employee's words. Choosing passages ourselves would favour the ones we expect to find.
+- **Testing showed:**
+  1. One real page couldn't be loaded: a table of 38 countries was too long to embed. Half of its size was
+     padding. Fixed (ADR-0014).
+  2. Broken search now drops from 41 to 15 of 47. This set can fail, so it can be believed.
+  3. **Search by meaning alone finds 47 of 47. Together with word search, as we do it today, 41.** The
+     translation we added in step 4 mostly repairs what word search breaks.
+- **Not changed yet:** the questions avoid the policy's words, which is unfair to word search. First add questions with
+  names and codes, then decide: drop word search, or let it count less.
+- **Money:** testing with real models used up half of the monthly cap. Answers are now saved and reused, and new calls
+  need `--paid`. We should have done that before the first run, not after.
+- **Lesson:** two good ideas (word search, translation) can each look useful only because of the other. Measure
+  each alone.
+
 ## Known problems, worst first
 0. A question can return `ok` and still miss a fact that would change the answer (`clarify`). The map warns.
    M4 must ask first, or treat such an answer as incomplete.
@@ -241,8 +260,7 @@ identical as text, so similarity can't separate them.
 4. Token counts are wrong for Japanese (3,405 characters counted as 333 tokens), so the size guard
    doesn't protect there, and word search finds nothing.
 5. Word search treats all words as equally important ("days" counts as much as "bereavement").
-6. The golden set can't judge the search, because Northwind is too small (log, step 12). Choices about
-   embeddings, fusion or translation are still unproven until there is a larger knowledge base.
+6. Word search pushes the right rule down (log, step 13). To decide after questions with names and codes.
 7. A date in the text of a question ("my trip on 12 May") is ignored; today's rule is used.
 8. We ask for facts that don't change the answer: the question back is decided before the judge has looked.
 

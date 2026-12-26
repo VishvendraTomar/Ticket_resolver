@@ -78,6 +78,20 @@ async def test_judge(kb: KB) -> None:
     assert await lost(kb, "30 days", out) is Lost.JUDGED_AWAY
 
 
+async def test_ranked_too_low_to_be_judged(kb: KB, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The judge never saw it, so it isn't the judge's fault."""
+    await kb.add("Leave", "Employees receive 30 days of annual leave.", "DE")
+    await kb.add("Parking", "Bring your badge.", "DE")
+    monkeypatch.setattr("app.retrieval.service.RERANK_TOP", 1)
+    overrides = kb.client._transport.app.dependency_overrides  # type: ignore[attr-defined]
+    overrides[get_reranker] = lambda: FakeReranker()
+    try:
+        out = await kb.ask(ASK, country="DE")
+    finally:
+        overrides.pop(get_reranker)
+    assert await lost(kb, "Bring your badge", out) is Lost.NOT_FOUND
+
+
 async def test_below_the_limit(kb: KB) -> None:
     await kb.add("Leave", "Employees receive 30 days of annual leave.", "DE")
     await kb.add("Parking", "Bring your badge.", "DE")

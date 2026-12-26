@@ -254,7 +254,7 @@ class Pick(BaseModel):
 
 
 class Considered(BaseModel):
-    """A passage the search found. `kept` is false when the judge dropped it."""
+    """A passage good enough to be judged. `kept` is false when the judge dropped it."""
 
     chunk_id: uuid.UUID
     kept: bool
@@ -311,7 +311,7 @@ async def decide(
     )
     applicable, overridden = _by_force(hits)
     check_override = False
-    considered = [Considered(chunk_id=h.chunk_id, kept=True) for h in hits]
+    considered = [Considered(chunk_id=h.chunk_id, kept=True) for h in candidates(hits, limit)]
     if judged is not None:
         trace.reranked, trace.reranker_model = True, judged.model
         trace.reranker_input_tokens = judged.input_tokens
@@ -325,7 +325,7 @@ async def decide(
         )
         applicable, _ = _by_force(relevant)
         kept = {h.chunk_id for h in relevant}
-        considered = [Considered(chunk_id=h.chunk_id, kept=h.chunk_id in kept) for h in hits]
+        considered = [c.model_copy(update={"kept": c.chunk_id in kept}) for c in considered]
         # Best first, so a replaced rule on top fits strictly better than any rule in force.
         check_override = _best(relevant) > _best(applicable)
     applicable, overridden = applicable[:limit], overridden[:limit]

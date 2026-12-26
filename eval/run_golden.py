@@ -3,10 +3,13 @@
     cd backend && uv run python ../eval/run_golden.py
     cd backend && uv run python ../eval/run_golden.py --report ../eval/reports/m3-golden.md
 
-Builds the Northwind knowledge base if needed, asks every question as its person, and follows
+    ... --set real --without keywords        (large, real policies; needs the internet once)
+
+Builds the knowledge base if needed, asks every question as its person, and follows
 each expected rule: written → applies → in force → found → kept by the judge → shown.
 Uses the providers from the environment; the fakes only match words, so their score says
-nothing about real quality.
+nothing about real quality. Real models cost money: without --paid only answers saved by an
+earlier run are used, and a question that needs a new one gets no result.
 
 Exit code 1 if a passage came back that doesn't apply to the person, or a request failed.
 """
@@ -21,16 +24,19 @@ import sys
 import time
 import uuid
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "seed"))
+sys.path[:0] = [str(ROOT / "seed"), str(ROOT / "eval")]
 
 import demo_m2  # noqa: E402  (also sets the environment and the path to app)
+import demo_real  # noqa: E402
 import httpx  # noqa: E402
+import saved_answers as saving  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
@@ -38,13 +44,22 @@ from app.core.db import get_engine, get_sessionmaker, set_context  # noqa: E402
 from app.evaluation import golden, journey  # noqa: E402
 from app.evaluation.golden import Case  # noqa: E402
 from app.knowledge.models import Chunk, Document, DocumentVersion, VersionStatus  # noqa: E402
+from app.providers.embeddings import get_embedder  # noqa: E402
+from app.providers.llm import get_llm  # noqa: E402
+from app.providers.reranker import get_reranker  # noqa: E402
+from app.retrieval import repo  # noqa: E402
+from workers import tasks  # noqa: E402
 
 GOLDEN = ROOT / "eval" / "golden" / "northwind-v0.jsonl"
+REAL = ROOT / "eval" / "golden" / "real-v0.jsonl"
+SAVED = ROOT / "data" / "eval" / "answers.jsonl"
 AT_ONCE = 4
 EU = {"DE", "FR", "ES", "IT"}  # the EU countries used in the set
 TITLES = {d.key: (d.title, 1) for d in demo_m2.DOCS}
 EXPENSES = TITLES.pop("expenses")[0]
 TITLES |= {"expenses-v1": (EXPENSES, 1), "expenses-v2": (EXPENSES, 2)}
+REAL_SOURCES = [*demo_real.SOURCES, *demo_real.HANDBOOK]
+TITLES |= {s.file.rsplit(".", 1)[0]: (s.title, 1) for s in REAL_SOURCES}
 
 
 def squeeze(text: str) -> str:
@@ -173,7 +188,7 @@ def commit() -> str:
     )
 
 
-def report(results: list[Result]) -> str:
+def report(results: list[Result], path: Path = GOLDEN, without: Sequence[str] = ()) -> str:
     s = get_settings()
     judge = s.reranker_model if s.reranker_provider != "none" else "none"
     llm = s.llm_small_model if s.llm_provider != "fake" else "fake (doesn't translate)"
@@ -181,19 +196,23 @@ def report(results: list[Result]) -> str:
     rules = sum(len(r.case.rules or []) for r in with_rules)
     lost = Counter(stage for r in with_rules for stage in r.lost)
     unknown = sum(len(r.case.rules or []) for r in with_rules if r.failed)
+    missed_before_judge = sum(lost[s] for s in list(journey.Lost)[:4])
     times = sorted(r.seconds for r in results)
     choice = sorted(r.choice for r in results)
     out = [
-        "# Golden set: Northwind",
+        f"# Golden set: {path.stem}",
         "",
         f"- Embeddings `{s.embedding_model_key}`, translation `{llm}`, judge `{judge}`",
-        f"- Questions `{GOLDEN.name}` ({golden.fingerprint(GOLDEN)}), commit {commit()}",
+        f"- Questions `{path.name}` ({golden.fingerprint(path)}), commit {commit()}",
+        *([f"- Switched off: {', '.join(without)}"] if without else []),
         "",
         "| Measure | Result |",
         "|---|---|",
         f"| As expected | {percent(sum(not r.problems for r in results), len(results))} |",
         f"| Expected rules shown (recall@8) | "
         f"{percent(rules - unknown - sum(lost.values()), rules)} |",
+        f"| Expected rules found by the search | "
+        f"{percent(rules - unknown - missed_before_judge, rules)} |",
         f"| Mean reciprocal rank (1 = always first) | "
         f"{sum(1 / r.rank for r in with_rules if r.rank) / max(len(with_rules), 1):.2f} |",
         # Below 50 the judge reads everything, so the score says nothing about the search (#15).
@@ -239,18 +258,51 @@ def report(results: list[Result]) -> str:
     return "\n".join(out) + "\n"
 
 
-async def run(cases: list[Case]) -> list[Result]:
+async def nothing(*_: Any) -> list[uuid.UUID]:
+    return []
+
+
+def uses_paid_models() -> bool:
+    s = get_settings()
+    return "vertex" in (s.embeddings_provider, s.llm_provider) or s.reranker_provider != "none"
+
+
+def guard_spending(app: Any, saved: saving.SavedAnswers) -> None:
+    """Every model this run uses goes through the saved answers (#16)."""
+    s = get_settings()
+    if s.break_file:  # broken answers must not be saved as real ones
+        if not saved.paid:
+            raise SystemExit("BREAK_FILE with real models makes new calls: add --paid")
+        return
+    embedder = saving.SavingEmbedder(get_embedder(), saved)
+    llm = saving.SavingLLM(get_llm(), saved, s.llm_small_model)
+    app.dependency_overrides[get_embedder] = lambda: embedder
+    app.dependency_overrides[get_llm] = lambda: llm
+    judge = get_reranker()
+    if judge is not None:
+        saving_judge = saving.SavingReranker(judge, saved, s.reranker_model)
+        app.dependency_overrides[get_reranker] = lambda: saving_judge
+    # Building the knowledge base: the jobs run inside this process.
+    tasks.get_embedder, tasks.get_llm = lambda: embedder, lambda: llm
+
+
+async def run(cases: list[Case], real: bool = False, paid: bool = False) -> list[Result]:
     from app.main import create_app
 
+    app = create_app()
+    saved = saving.SavedAnswers(SAVED, paid=paid)
+    if uses_paid_models():
+        guard_spending(app, saved)
     # One workspace per embedding model: vectors of two models can't be compared.
-    workspace = f"Northwind golden ({get_settings().embedding_model_key})"
-    if await demo_m2.run(None, workspace) != 0:
+    model = get_settings().embedding_model_key
+    workspace = f"Real golden ({model})" if real else f"Northwind golden ({model})"
+    if not real and await demo_m2.run(None, workspace) != 0:
         raise SystemExit("The knowledge base couldn't be built")
-    transport = httpx.ASGITransport(app=create_app(), raise_app_exceptions=False)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     try:
-        async with httpx.AsyncClient(transport=transport, base_url="http://eval", timeout=180) as c:
+        async with httpx.AsyncClient(transport=transport, base_url="http://eval", timeout=900) as c:
             demo = demo_m2.Demo(c, poll=False, workspace_name=workspace)
-            await demo_m2.setup_workspace(demo)
+            await (demo_real.build(demo, REAL_SOURCES) if real else demo_m2.setup_workspace(demo))
             passages = await published(uuid.UUID(demo.ws))
             turn = asyncio.Semaphore(AT_ONCE)
 
@@ -260,16 +312,30 @@ async def run(cases: list[Case]) -> list[Result]:
 
             return list(await asyncio.gather(*(one(c) for c in cases)))
     finally:
+        print(f"\nNew paid calls: {dict(saved.calls) or 'none'}")
         await get_engine().dispose()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--report", type=Path, help="also write the report to this file")
+    parser.add_argument("--set", choices=["northwind", "real"], default="northwind")
+    parser.add_argument(
+        "--without",
+        action="append",
+        default=[],
+        choices=["keywords", "vectors"],
+        help="switch off one kind of search, to see what it is worth",
+    )
+    parser.add_argument("--paid", action="store_true", help="allow new calls to real models")
     args = parser.parse_args()
+    for off in args.without:
+        setattr(repo, {"keywords": "keyword_ranking", "vectors": "vector_ranking"}[off], nothing)
+    real = args.set == "real"
+    path = REAL if real else GOLDEN
     logging.disable(logging.WARNING)
-    results = asyncio.run(run(golden.load(GOLDEN)))
-    text = report(results)
+    results = asyncio.run(run(golden.load(path), real, args.paid))
+    text = report(results, path, args.without)
     print("\n" + text)
     if args.report:
         args.report.write_text(text, encoding="utf-8", newline="\n")

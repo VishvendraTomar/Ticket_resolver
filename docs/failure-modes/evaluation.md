@@ -22,7 +22,9 @@ by the judge → shown. The first stage without it is the one to fix.
 | 7 | "Today" moves, and answers change by themselves | — | Every case has a date; without one of its own it uses 2026-12-01 | `test_golden.py::test_every_case_has_a_date` |
 | 8 | Nobody knows what produced a number | — | The report names models, golden set fingerprint and commit | `test_golden_run.py` |
 | 9 | A model was down during the run, and its misses count as bad quality | `reranked`, `untranslated`, failed requests | Counted in the report: such a run says nothing about quality | `test_golden_run.py::test_report_says_when_a_service_was_down` |
-| 15 | The set is too easy for a step, so a good score proves nothing about it | Run it with that step on `nonsense`: the score must fall. The report shows how many passages there are to choose from | Known for Northwind: at most 18, all read by the judge. It tests the filter and the judge, **not** the search or the translation | by hand, eval/reports/m3-broken-steps.md |
+| 15 | The set is too easy for a step, so a good score proves nothing about it | Run it with that step on `nonsense`: the score must fall. The report shows how many passages there are to choose from | Known for Northwind: at most 18, all read by the judge. It tests the filter and the judge, **not** the search or the translation. The large set (`--set real`) tests the search | by hand, eval/reports/m3-broken-steps.md |
+| 16 | Repeated runs with real models use up the budget unnoticed (this happened) | Number of new paid calls, printed after every run | Answers are saved in `data/eval` and reused. A new call needs `--paid` | `test_saved_answers.py` |
+| 17 | Pages on the internet change, and the quoted sentence is gone | Stage `not written` | The downloaded files are kept. `not written` in the report means: check the label, not the search | report |
 
 ## Break switches
 
@@ -46,8 +48,7 @@ line repairs the step while everything keeps running.
 
 ## Not covered yet
 - Two policies that disagree: Northwind has none on purpose. Needed before M4's gate.
-- Northwind is small (15 files, English). Finding a rule among 40 passages is easier than among
-  40,000; `demo_real` covers longer documents by hand.
+- The large set has about 370 passages per person. A real company has thousands.
 - The cases were written by the same author as the system. Cases from real handoffs replace this
   weakness later.
 - Written answers: M4 and M5.

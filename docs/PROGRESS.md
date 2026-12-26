@@ -28,7 +28,7 @@ M2 is complete: its live Vertex run passed on 2026-12-24.
 2. Rest of query understanding with the small model: topic, sub-questions, rewrites, event date.
 3. Requesters table with dated history; work location vs contracting entity per topic.
 4. HNSW with iterative scan for large workspaces (search is exact today).
-5. Golden set: v0 built (65 cases). Needs a larger knowledge base before the ablation report and the gate mean anything. Vertex is connected; the Cohere key is still needed.
+5. Golden set: v0 built (65 cases). v0 of a large set too (53). The ablation with the judge is missing (costs money). Vertex is connected; the Cohere key is still needed.
 
 ### Found with real policies (2026-12-23)
 Fixed: files with accented letters refused at random (`uploads.py`); web menus indexed as
@@ -270,8 +270,12 @@ It comes before the rest of M3 and moves parts of M4 and M6 forward.
   Northwind is too small ([broken steps](../eval/reports/m3-broken-steps.md)), so the M3 gate stays open.
 - Pull request #20 (`m3-retrieval` to `main`) ran CI for the first time on 2026-12-26, at `ea73831`: all three jobs
   passed, Docker images and the full stack included.
-- **Step 5: next.** Suggested order: a larger knowledge base (hundreds of passages per person) so search can be
-  measured; the date from the question's text; ask back only if the judge says the missing fact matters;
+- **Large golden set: done (2026-12-26).** 15 real pages, 53 questions (`--set real`). Search by meaning alone beats
+  our mix with word search (47 against 41 of 47, no judge):
+  [comparison](../eval/reports/real-search-comparison.md). Tables too big to embed are cut between rows (ADR-0014).
+- **Paid models: ask first.** Half of the Vertex cap is used (2026-12-26). `run_golden.py` only uses saved answers
+  unless `--paid` is given.
+- **Step 5: next.** Suggested order: questions with names and codes, then decide about word search; the date from the question's text; ask back only if the judge says the missing fact matters;
   requesters with history.
 
 The worker now needs `-B` and the queue `resolution` (see CLAUDE.md), or stopped work waits for the button.

@@ -72,6 +72,14 @@ def test_a_case_needs_exactly_one_expectation() -> None:
             Case(id="x", kind="x", question="x", **wrong)  # type: ignore[arg-type]
 
 
+def test_the_large_set_is_well_formed() -> None:
+    """Its policies aren't in the repository; the runner reports quotes it can't find."""
+    cases = load(GOLDEN.with_name("real-v0.jsonl"))
+    assert len({c.id for c in cases}) == len(cases) >= 50
+    assert sum(c.kind == "other_language" for c in cases) >= 10
+    assert sum(c.rules == [] for c in cases) >= 5
+
+
 def test_fingerprint_is_the_same_on_windows(tmp_path: Path) -> None:
     unix, windows = tmp_path / "a", tmp_path / "b"
     unix.write_bytes(b"one\ntwo\n")

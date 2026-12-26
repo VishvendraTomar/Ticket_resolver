@@ -62,6 +62,14 @@ def strip_page_chrome(data: bytes) -> tuple[bytes, int]:
     return str(soup).encode("utf-8"), dropped
 
 
+def _without_padding(table: str) -> str:
+    """Docling lines columns up with spaces and dashes: half the size of a wide table."""
+    lines = [" ".join(line.split()) for line in table.splitlines()]
+    if len(lines) > 1:
+        lines[1] = re.sub(r"-+", "---", lines[1])
+    return "\n".join(lines)
+
+
 class DoclingParser:
     def __init__(self, *, max_pages: int, timeout_seconds: int) -> None:
         self.max_pages = max_pages
@@ -145,7 +153,11 @@ class DoclingParser:
                 level = item.level
                 blocks.append(Block(BlockKind.HEADING, item.text.strip(), level=level, page=page))
             elif isinstance(item, TableItem):
-                blocks.append(Block(BlockKind.TABLE, item.export_to_markdown(doc), page=page))
+                blocks.append(
+                    Block(
+                        BlockKind.TABLE, _without_padding(item.export_to_markdown(doc)), page=page
+                    )
+                )
             elif isinstance(item, ListItem):
                 blocks.append(Block(BlockKind.LIST_ITEM, item.text.strip(), page=page))
             elif isinstance(item, TextItem) and item.text.strip():

@@ -73,7 +73,7 @@ MAX_CRASHES = 3  # in a row, at the same step (runs.md #5)
 
 # Raise this when sectioning.py, chunking.py or refs.py change what they produce, so that a
 # document that failed before the change is split again (runs.md #4).
-SPLIT_RULES = 1
+SPLIT_RULES = 2
 
 log = logging.getLogger(__name__)
 _parsed = TypeAdapter(ParsedDocument)

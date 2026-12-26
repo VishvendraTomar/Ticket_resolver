@@ -56,6 +56,26 @@ SOURCES = [
            "https://handbook.gitlab.com/handbook/people-group/time-off-and-absence/time-off-types/"),
 ]  # fmt: skip
 
+HANDBOOK_URL = "https://handbook.gitlab.com/handbook/"
+# More of the same handbook, so that one person has hundreds of passages to choose from. Only
+# eval/run_golden.py --set real uses them. Tagged GLOBAL as a whole, which a real editor wouldn't
+# do: some sections are about one country.
+HANDBOOK = [
+    Source(f"gitlab-{name}.html", f"GitLab {title}", "GLOBAL", topic, "en", HANDBOOK_URL + path)
+    for name, title, topic, path in [
+        ("expenses", "Expenses", "expenses", "finance/expenses/"),
+        ("contracts", "Contracts and Probation", "notice_period",
+         "people-group/contracts-probation-periods/"),
+        ("employment", "Employment Solutions", "notice_period",
+         "people-group/employment-solutions/"),
+        ("offboarding", "Offboarding", "notice_period", "people-group/offboarding/"),
+        ("relocation", "Relocation", "payroll", "people-group/relocation/"),
+        ("absence", "Time Off and Absence", "leave", "people-group/time-off-and-absence/"),
+        ("benefits", "Benefits", "payroll", "total-rewards/benefits/general-and-entity-benefits/"),
+        ("compensation", "Compensation", "payroll", "total-rewards/compensation/"),
+    ]
+]  # fmt: skip
+
 QUESTIONS: list[tuple[dict[str, str], str]] = [
     ({"country": "GB"}, "How much is Statutory Sick Pay per week?"),
     ({"country": "GB"}, "Can I carry over my leave if I was off sick?"),
@@ -127,19 +147,23 @@ async def ingest(demo: demo_m2.Demo, s: Source, topics: dict[str, str]) -> None:
     )
 
 
+async def build(demo: demo_m2.Demo, sources: list[Source]) -> None:
+    await demo.client.get("/v1/me", headers=demo.h)
+    await demo_m2.setup_workspace(demo)
+    topics = {t["key"]: t["id"] for t in await demo.req("GET", "/topics")}
+    for s in await download(sources):
+        await ingest(demo, s, topics)
+
+
 async def run(pdf: bool) -> int:
     from app.main import create_app
     from app.providers.embeddings import get_embedder
 
-    sources = await download([s for s in SOURCES if pdf or not s.file.endswith(".pdf")])
+    sources = [s for s in SOURCES if pdf or not s.file.endswith(".pdf")]
     transport = httpx.ASGITransport(app=create_app())
     async with httpx.AsyncClient(transport=transport, base_url="http://demo", timeout=900) as c:
         demo = demo_m2.Demo(c, poll=False, workspace_name=WORKSPACE)
-        await c.get("/v1/me", headers=demo.h)
-        await demo_m2.setup_workspace(demo)
-        topics = {t["key"]: t["id"] for t in await demo.req("GET", "/topics")}
-        for s in sources:
-            await ingest(demo, s, topics)
+        await build(demo, sources)
         print(f"\nQuestions (embeddings: {get_embedder().model_key})")
         for requester, question in QUESTIONS:
             body = {"query": question, "requester": requester}

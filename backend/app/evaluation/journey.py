@@ -25,7 +25,7 @@ class Lost(StrEnum):
     NOT_WRITTEN = "not written"  # no published policy says it
     NOT_APPLICABLE = "filter"  # wrong tag, or wrong facts about the person
     REPLACED = "override"  # another policy replaces it here
-    NOT_FOUND = "search"
+    NOT_FOUND = "search"  # not found, or ranked too low to be judged
     JUDGED_AWAY = "judge"
     CUT_OFF = "below the limit"
 

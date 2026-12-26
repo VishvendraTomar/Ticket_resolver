@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.core.tokens import estimate_tokens
-from app.ingestion.chunking import TARGET_MAX, chunk_section
+from app.ingestion.chunking import HARD_MAX, TARGET_MAX, chunk_section
 from app.ingestion.header import content_hash, context_header, ts_config
 from app.ingestion.refs import extract_refs, resolve_ref
 from app.ingestion.sectioning import MAX_PARENT_TOKENS, build_sections, clause_number
@@ -33,6 +33,18 @@ def test_tables_are_never_split() -> None:
     assert tables[0].text.count("extra day after year") == 60
     _, warnings = chunk_section(next(s for s in sectioned.sections if s.has_table))
     assert any("kept as one chunk" in w for w in warnings)
+
+
+def test_a_table_too_big_to_search_is_cut_between_rows() -> None:
+    [section] = build_sections(parse_markdown("# P\n\n## 1. Leave\n\n" + big_table(400))).sections
+    chunks, warnings = chunk_section(section)
+    assert len(chunks) > 1
+    assert all(c.text.startswith("| Years of service | Days | Notes |\n|---") for c in chunks)
+    assert all(c.token_count <= HARD_MAX for c in chunks)
+    rows = [line for c in chunks for line in c.text.splitlines()[2:]]
+    assert rows == big_table(400).splitlines()[2:], "every row once, whole, in order"
+    assert section.text.count("extra day after year") == 400, "the section keeps the whole table"
+    assert any("cut between rows" in w for w in warnings)
 
 
 def test_numbered_clause_is_not_split() -> None:
