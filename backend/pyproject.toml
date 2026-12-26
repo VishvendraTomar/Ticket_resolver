@@ -6,21 +6,21 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "celery[redis]>=5.7.0",
-    "docling>=2.150.0",
-    "google-cloud-storage>=3.17.1",
-    "litellm>=1.108.5",
-    "onnxruntime>=1.31.1",  # RapidOCR engine used by Docling for scanned PDFs
+    "docling>=2.159.2",
+    "google-cloud-storage>=3.18.2",
+    "litellm>=1.115.0",
+    "onnxruntime>=1.32.0",  # RapidOCR engine used by Docling for scanned PDFs
     "pgvector>=0.5.1",
-    "python-multipart>=0.0.33",
+    "python-multipart>=0.0.37",
     "email-validator>=2.4.0",
-    "fastapi>=0.165.0",
-    "httpx>=0.28.1",
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
     "pydantic>=2",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "pyjwt[crypto]>=2.15.1",
-    "sentry-sdk>=3.0.0",
+    "sentry-sdk>=3.1.0",
     "sqlalchemy[asyncio]>=2",
-    "torch>=2.15.0",
+    "torch>=2.16.0",
     "torchvision>=0.29.2",
     "uvicorn[standard]>=0.54.0",
     "babel>=2.17",
@@ -40,10 +40,10 @@ torchvision = { index = "pytorch-cpu" }
 [dependency-groups]
 dev = [
     "cryptography>=50.0.2",
-    "mypy>=2.4.1",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.8",
 ]
 
 [tool.ruff]
