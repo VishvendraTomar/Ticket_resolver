@@ -243,6 +243,8 @@ identical as text, so similarity can't separate them.
      translation we added in step 4 mostly repairs what word search breaks.
 - **Not changed yet:** the questions avoid the policy's words, which is unfair to word search. First add questions with
   names and codes, then decide: drop word search, or let it count less.
+- **GitHub's check failed, ours passed:** a login test built "valid in 2 minutes" when the test run *started*. The suite
+  now takes longer than that. We run it in four parts and never noticed. The login code was right.
 - **Money:** testing with real models used up half of the monthly cap. Answers are now saved and reused, and new calls
   need `--paid`. We should have done that before the first run, not after.
 - **Lesson:** two good ideas (word search, translation) can each look useful only because of the other. Measure
