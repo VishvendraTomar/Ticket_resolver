@@ -22,7 +22,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2",
     "torch>=2.16.0",
     "torchvision>=0.29.2",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.58.0",
     "babel>=2.17",
 ]
 
