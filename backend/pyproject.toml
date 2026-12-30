@@ -39,7 +39,7 @@ torchvision = { index = "pytorch-cpu" }
 
 [dependency-groups]
 dev = [
-    "cryptography>=50.0.2",
+    "cryptography>=51.0.1",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
